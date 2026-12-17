@@ -1,0 +1,11 @@
+/target
+/out
+Cargo.lock.bak
+*.pem
+*.key
+*secret*
+.env
+.DS_Store
+bin/guard
+bin/guard.exe
+!bin/.gitkeep

@@ -1,0 +1,117 @@
+# Upgrade Guard
+
+**A Soroban contract that cannot be upgraded until the new wasm has a 2-of-3 attester quorum and an
+enforced review delay — with receipts anyone can recompute for themselves.**
+
+Today, a careful Soroban team upgrades a live contract with `admin.require_auth()` or a multisig plus a
+timelock. That still lets signers approve an **unverified** build: nothing independent checks the artifact.
+Upgrade Guard puts the check on-chain:
+
+- the registry only counts attestations from an **immutable allowlist**, and **never from the contract's own admin**;
+- `upgrade()` calls `update_current_contract` **only after** the quorum exists *and* the review delay has elapsed;
+- `guard verify` **recomputes** the report digest and wasm hash from source, so a stranger can prove the receipt
+  instead of trusting it.
+
+## Run the demo (one command)
+
+```bash
+bash scripts/demo.sh
+```
+
+Windows PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
+```
+
+The demo needs **no Rust toolchain** if a prebuilt `guard` binary is in `bin/` (release binaries are attached to
+the GitHub release; `demo.sh` falls back to `cargo run -p guard` otherwise). It prints:
+
+1. the vulnerable contract pair failing with six named findings (rule id, file:line, why);
+2. the remediated pair passing;
+3. an attestation receipt binding the wasm hash, report digest, tool version and verdict;
+4. `VERIFIED: every field in the receipt recomputes from the current source and wasm`;
+5. a **tampered receipt being rejected** (`MISMATCH report_digest`);
+6. the live testnet contract IDs and transaction links below.
+
+Default mode is **OFFLINE REPLAY**: analysis and verification run locally while the on-chain IDs are the recorded
+testnet deployment, and the script says so. To also publish a fresh attestation from your machine:
+
+```bash
+bash scripts/demo.sh --live     # needs the Stellar CLI + a testnet identity
+```
+
+## Live on testnet (not a mock)
+
+| Thing | Value |
+| --- | --- |
+| Registry | `CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX` |
+| Guarded contract | `CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F` |
+| Attested candidate wasm hash | `69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51` |
+| Attestation txs | [`4bf9df74…`](https://stellar.expert/explorer/testnet/tx/4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2), [`2c9b6d2e…`](https://stellar.expert/explorer/testnet/tx/2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f), [`1a0133b1…`](https://stellar.expert/explorer/testnet/tx/1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e) |
+| Successful guarded upgrade | [`cf4de250…`](https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978) |
+
+**Unattested upgrade → refused.** No transaction exists because simulation rejects it; reproduce with
+`bash scripts/reproduce-blocked-upgrade.sh`. Self-attestation by the admin and attestations from
+non-allowlisted keys are refused the same way. Full evidence: [`docs/evidence/testnet.md`](docs/evidence/testnet.md).
+
+## What the scanner checks (source-level, honest scope)
+
+| Rule | Severity | Catches |
+| --- | --- | --- |
+| `upgrade-unprotected` | high | `update_current_contract` with no `require_auth` in the function body |
+| `auth-removed` | high | an entry point that required auth in the baseline and no longer does |
+| `storage-key-drift` | high | `DataKey` variants removed, reordered or inserted mid-list |
+| `entrypoint-removed` | medium | a public entry point deleted in the candidate |
+| `entrypoint-signature-changed` | medium | same entry point, different parameter count |
+| `enum-variant-drift` | medium | any other enum whose variants change incompatibly |
+
+**Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged.
+**Out of scope:** recovering storage layouts from compiled wasm (source-level checks only), ZK proofs,
+a hosted service, a web dashboard.
+
+## Commands
+
+```bash
+guard scan    --baseline <dir> --candidate <dir> [--out report.json] [--format text|json]
+guard attest  --candidate <dir> [--baseline <dir>] --wasm <file> --contract-id <C…> \
+              --admin-id <G…> --attester <cli-alias> --registry <C…> [--broadcast]
+guard verify  --receipt <file> --candidate <dir> [--baseline <dir>] --wasm <file>
+```
+
+Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage or IO error.
+
+## Build and test
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo build --release -p guard                       # CLI
+cargo build --release -p registry -p guarded -p candidate --target wasm32v1-none
+```
+
+Windows note: this repo builds with the GNU host toolchain (`rustup override set
+stable-x86_64-pc-windows-gnu`) plus MinGW GCC; `rust-toolchain.toml` pins `stable` and `wasm32v1-none`
+for Linux/macOS/CI. Prebuilt contract wasms are committed under `contracts/prebuilt/`, so the demo never
+compiles a contract.
+
+## Repository layout
+
+```
+contracts/registry     on-chain attestation registry (2-of-3 quorum, immutable allowlist)
+contracts/guarded      reference guarded contract v1 (admin + quorum + delay gate)
+contracts/candidate    v2 wasm used for the blocked/allowed upgrade pair
+contracts/prebuilt     committed wasms so judges never compile contracts
+crates/guard           the guard CLI (scan / attest / verify)
+fixtures/              vulnerable, remediated and malformed source pairs
+scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.*
+deployments/           recorded testnet deployment (IDs, tx hashes)
+docs/evidence/         the verification guide and every transaction link
+```
+
+All product code in this repository was written inside the Stellar Hacks: Full Orbit window
+(2026-12-16 onward). The independent-check architecture is inspired by our earlier static-analysis
+work, but no product code was imported; dependencies are the Soroban SDK and ordinary crates.io libraries.
+
+License: [MIT](LICENSE).

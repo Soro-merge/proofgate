@@ -1,0 +1,114 @@
+{
+  "spike": "upgrade-guard-chain-spike",
+  "date_utc": "2026-12-16T18:30:00Z",
+  "network": "testnet",
+  "stellar_cli_version": "30.1.0",
+  "rust_toolchain": "stable-x86_64-pc-windows-gnu (rustc 1.100.1)",
+  "contracts": {
+    "registry": {
+      "wasm_hash": "7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162",
+      "wasm_size_bytes": 4332,
+      "contract_id": "CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX",
+      "deploy_tx": "978232c4903457d5555321e86867bf6ce6ff9d815e21e2b12138e26f0e8b112a",
+      "attesters": [
+        "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+        "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+        "GD66LCANUD4H4H73EHDCBKPJQRQV5DWTGUTXRJ6QIKX2DDXQIBUYRQ46"
+      ],
+      "admin": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5"
+    },
+    "guarded_v1": {
+      "wasm_hash": "368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78",
+      "wasm_size_bytes": 2587,
+      "contract_id": "CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F",
+      "deploy_tx": "c86bf8c3cbdeb210be0f38a35654dc58919e85cb29e935b7881d6dadc314466a",
+      "admin": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5",
+      "delay_ledgers": 1
+    },
+    "candidate_v2": {
+      "wasm_hash": "69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51",
+      "wasm_size_bytes": 2471,
+      "upload_tx": "404dfa341b616c30551d54b13a22a9b42887917045d8a861fe91282279d7e083"
+    }
+  },
+  "identities": {
+    "admin": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5",
+    "attester1": "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+    "attester2": "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+    "attester3": "GD66LCANUD4H4H73EHDCBKPJQRQV5DWTGUTXRJ6QIKX2DDXQIBUYRQ46",
+    "outsider": "GB5JV2IWEKKYD3T3KGJOH56PN7NWMGCJNX27LCQ2IWXEMTRYTPIMAAEF"
+  },
+  "transactions": {
+    "registry_deploy": {
+      "tx_hash": "978232c4903457d5555321e86867bf6ce6ff9d815e21e2b12138e26f0e8b112a",
+      "explorer_url": "https://stellar.expert/explorer/testnet/tx/978232c4903457d5555321e86867bf6ce6ff9d815e21e2b12138e26f0e8b112a"
+    },
+    "guarded_deploy": {
+      "tx_hash": "c86bf8c3cbdeb210be0f38a35654dc58919e85cb29e935b7881d6dadc314466a",
+      "explorer_url": "https://stellar.expert/explorer/testnet/tx/c86bf8c3cbdeb210be0f38a35654dc58919e85cb29e935b7881d6dadc314466a"
+    },
+    "candidate_upload": {
+      "tx_hash": "404dfa341b616c30551d54b13a22a9b42887917045d8a861fe91282279d7e083",
+      "explorer_url": "https://stellar.expert/explorer/testnet/tx/404dfa341b616c30551d54b13a22a9b42887917045d8a861fe91282279d7e083"
+    },
+    "blocked_upgrade": {
+      "tx_hash": "cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978",
+      "error": "UnreachableCodeReached",
+      "expected": "upgrade rejected - no attestation quorum",
+      "explorer_url": "https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978"
+    },
+    "attestation_1": {
+      "attester": "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+      "tx_hash": "4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2",
+      "explorer_url": "https://stellar.expert/explorer/testnet/tx/4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2",
+      "passing_count_returned": 1
+    },
+    "attestation_2": {
+      "attester": "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+      "tx_hash": "2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f",
+      "explorer_url": "https://stellar.expert/explorer/testnet/tx/2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f",
+      "passing_count_returned": 2
+    },
+    "quorum_check": {
+      "result": "[true, 6284288]",
+      "quorum_met": true,
+      "quorum_ledger": 6284288,
+      "earliest_upgrade_ledger": 6284289
+    },
+    "successful_upgrade": {
+      "tx_hash": "cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978",
+      "explorer_url": "https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978",
+      "new_version": 2,
+      "version_check_tx": "cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978"
+    },
+    "forged_attestation_admin": {
+      "attempted_by": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5",
+      "rejected": true,
+      "error": "UnreachableCodeReached",
+      "rule": "self-attestation rejected: attester != admin_id"
+    },
+    "forged_attestation_outsider": {
+      "attempted_by": "GB5JV2IWEKKYD3T3KGJOH56PN7NWMGCJNX27LCQ2IWXEMTRYTPIMAAEF",
+      "rejected": true,
+      "error": "UnreachableCodeReached",
+      "rule": "attester not on allowlist"
+    }
+  },
+  "verification_steps": [
+    "1. Visit https://stellar.expert/explorer/testnet/tx/978232c4903457d5555321e86867bf6ce6ff9d815e21e2b12138e26f0e8b112a - confirms registry deployment",
+    "2. Visit https://stellar.expert/explorer/testnet/tx/c86bf8c3cbdeb210be0f38a35654dc58919e85cb29e935b7881d6dadc314466a - confirms guarded v1 deployment",
+    "3. Visit https://stellar.expert/explorer/testnet/tx/404dfa341b616c30551d54b13a22a9b42887917045d8a861fe91282279d7e083 - confirms candidate v2 wasm upload",
+    "4. Verify blocked upgrade failed: https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978 (should show error)",
+    "5. Verify 2 attestations: https://stellar.expert/explorer/testnet/tx/4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2 and https://stellar.expert/explorer/testnet/tx/2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f",
+    "6. Verify quorum met: registry.upgrade_allowed() returns [true, 6284288]",
+    "7. Verify successful upgrade: https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978",
+    "8. Verify version is now 2: guarded.version() == 2",
+    "9. Verify self-attestation rejected: admin calling attest() fails with UnreachableCodeReached",
+    "10. Verify outsider attestation rejected: non-allowlisted key fails with UnreachableCodeReached"
+  ],
+  "limitations": [
+    "Delay is 1 ledger for spike speed; production would use a meaningful delay (e.g., 17280 ledgers ~24h)",
+    "Registry allowlist is immutable at construction; rotation is future work",
+    "Attestation receipt does not yet include report_digest or tool_binary_hash; those are in-window scope for the full build"
+  ]
+}

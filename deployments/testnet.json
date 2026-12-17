@@ -1,0 +1,21 @@
+{
+  "network": "testnet",
+  "recorded_utc": "2026-12-16T18:30:00Z",
+  "registry_contract_id": "CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX",
+  "guarded_contract_id": "CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F",
+  "guarded_admin_id": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5",
+  "candidate_wasm_hash": "69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51",
+  "attester_alias": "guard-attester3",
+  "blocked_upgrade": {
+    "submitted": false,
+    "error": "UnreachableCodeReached",
+    "note": "The unattested upgrade was rejected in simulation, so no transaction exists for it. Reproduce with scripts/reproduce-blocked-upgrade.sh."
+  },
+  "allowed_upgrade_tx": "cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978",
+  "attestation_txs": [
+    "4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2",
+    "2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f"
+  ],
+  "quorum_ledger": 6284288,
+  "delay_ledgers": 1
+}

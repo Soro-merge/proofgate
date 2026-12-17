@@ -1,0 +1,585 @@
+//! Source-level analysis: baseline-vs-candidate diffing for Soroban contracts.
+//!
+//! Scope is deliberately honest: these checks read Rust *source*, not wasm.
+//! They catch breaking entry-point changes, removed authorisation, unprotected
+//! upgrade paths and storage/enum variant drift. They do not attempt to recover
+//! storage layouts from compiled wasm (the deployed-spec problem is separate).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{bail, Context, Result};
+
+use crate::report::{
+    digest_report, Finding, Report, Severity, Summary, REPORT_SCHEMA, TOOL_VERSION,
+};
+
+#[derive(Debug, Clone)]
+pub struct FnInfo {
+    pub name: String,
+    pub is_pub: bool,
+    pub params: usize,
+    pub has_require_auth: bool,
+    pub has_update_current_contract: bool,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct EnumInfo {
+    pub name: String,
+    pub variants: Vec<String>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct SourceFile {
+    pub rel: String,
+    pub functions: Vec<FnInfo>,
+    pub enums: Vec<EnumInfo>,
+}
+
+/// Strip comments and string bodies so brace counting and keyword searches do
+/// not fire inside comments or string literals.
+pub fn sanitise(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i] as char;
+        let next = if i + 1 < bytes.len() {
+            bytes[i + 1] as char
+        } else {
+            '\0'
+        };
+        if c == '/' && next == '/' {
+            while i < bytes.len() && bytes[i] as char != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && next == '*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] as char == '*' && bytes[i + 1] as char == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+        } else if c == '"' {
+            out.push('"');
+            out.push('"');
+            i += 1;
+            while i < bytes.len() {
+                let d = bytes[i] as char;
+                if d == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if d == '"' {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Return the body of a braced block starting at the first `{` after `start`.
+/// Errors on unbalanced input instead of guessing.
+fn braced_body(text: &str, start: usize) -> Result<(String, usize)> {
+    let bytes = text.as_bytes();
+    let mut i = start;
+    while i < bytes.len() && bytes[i] as char != '{' {
+        i += 1;
+    }
+    if i >= bytes.len() {
+        bail!("no opening brace found");
+    }
+    let open = i;
+    let mut depth = 0usize;
+    while i < bytes.len() {
+        match bytes[i] as char {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.checked_sub(1).context("unbalanced closing brace")?;
+                if depth == 0 {
+                    return Ok((text[open + 1..i].to_string(), i));
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    bail!("unclosed brace")
+}
+
+fn line_of(text: &str, pos: usize) -> usize {
+    text[..pos].matches('\n').count() + 1
+}
+
+pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
+    let mut fns = Vec::new();
+    let mut search = 0;
+    while let Some(rel) = text[search..].find("fn ") {
+        let pos = search + rel;
+        let after = &text[pos + 3..];
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if name.is_empty() {
+            search = pos + 3;
+            continue;
+        }
+        let prefix = &text[..pos];
+        let is_pub = prefix
+            .rsplit_once(|c: char| !c.is_alphanumeric() && c != '_' && c != '#')
+            .map(|(head, _)| head)
+            .unwrap_or(prefix)
+            .trim_end()
+            .ends_with("pub");
+        let (body, end) =
+            braced_body(text, pos).with_context(|| format!("while reading function `{name}`"))?;
+        let params = text[pos..end]
+            .find('(')
+            .map(|p| {
+                let args = &text[pos + p + 1..];
+                let close = args.find(')').unwrap_or(args.len());
+                let inner = &args[..close];
+                if inner.trim().is_empty() {
+                    0
+                } else {
+                    inner.split(',').count()
+                }
+            })
+            .unwrap_or(0);
+        fns.push(FnInfo {
+            name,
+            is_pub,
+            params,
+            has_require_auth: body.contains("require_auth"),
+            has_update_current_contract: body.contains("update_current_contract"),
+            line: line_of(text, pos),
+        });
+        search = end.max(pos + 3);
+    }
+    Ok(fns)
+}
+
+pub fn extract_enums(text: &str) -> Result<Vec<EnumInfo>> {
+    let mut enums = Vec::new();
+    let mut search = 0;
+    while let Some(rel) = text[search..].find("enum ") {
+        let pos = search + rel;
+        let after = &text[pos + 5..];
+        let name: String = after
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if name.is_empty() {
+            search = pos + 5;
+            continue;
+        }
+        let (body, end) =
+            braced_body(text, pos).with_context(|| format!("while reading enum `{name}`"))?;
+        let variants = body
+            .split(',')
+            .filter_map(|v| {
+                let cleaned = v
+                    .lines()
+                    .filter(|l| !l.trim_start().starts_with('#'))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let cleaned = cleaned.trim();
+                if cleaned.is_empty() {
+                    return None;
+                }
+                let first = cleaned
+                    .split(|c: char| c.is_whitespace() || c == '=' || c == '(' || c == '{')
+                    .next()?;
+                let ident: String = first
+                    .chars()
+                    .filter(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                if ident.is_empty() {
+                    None
+                } else {
+                    Some(ident)
+                }
+            })
+            .collect();
+        enums.push(EnumInfo {
+            name,
+            variants,
+            line: line_of(text, pos),
+        });
+        search = end.max(pos + 5);
+    }
+    Ok(enums)
+}
+
+fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
+    let mut files = Vec::new();
+    let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if !dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
+            let path = entry?.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.starts_with('.') || name == "target" {
+                continue;
+            }
+            if path.is_dir() {
+                stack.push(path);
+            } else if name.ends_with(".rs") {
+                let raw = fs::read_to_string(&path)
+                    .with_context(|| format!("reading {}", path.display()))?;
+                let text = sanitise(&raw);
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let functions =
+                    extract_functions(&text).with_context(|| format!("parsing {rel}"))?;
+                let enums = extract_enums(&text).with_context(|| format!("parsing {rel}"))?;
+                files.push(SourceFile {
+                    rel,
+                    functions,
+                    enums,
+                });
+            }
+        }
+    }
+    files.sort_by(|a, b| a.rel.cmp(&b.rel));
+    Ok(files)
+}
+
+fn finding(
+    rule: &str,
+    n: usize,
+    severity: Severity,
+    file: &str,
+    line: usize,
+    function: Option<&str>,
+    message: String,
+) -> Finding {
+    Finding {
+        id: format!("{rule}-{n}"),
+        rule: rule.to_string(),
+        severity,
+        file: file.to_string(),
+        line,
+        function: function.map(|f| f.to_string()),
+        message,
+    }
+}
+
+/// Scan a candidate tree, optionally diffed against a baseline tree.
+pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
+    if !candidate.is_dir() {
+        bail!("candidate path is not a directory: {}", candidate.display());
+    }
+    let cand = read_sources(candidate)?;
+    if cand.is_empty() {
+        bail!("no .rs files found under {}", candidate.display());
+    }
+    let base = match baseline {
+        Some(b) => {
+            if !b.is_dir() {
+                bail!("baseline path is not a directory: {}", b.display());
+            }
+            Some(read_sources(b)?)
+        }
+        None => None,
+    };
+
+    let mut findings: Vec<Finding> = Vec::new();
+    let mut counters = std::collections::HashMap::<String, usize>::new();
+    let mut next = |rule: &str| {
+        let c = counters.entry(rule.to_string()).or_insert(0);
+        *c += 1;
+        *c
+    };
+
+    for file in &cand {
+        for f in &file.functions {
+            if f.has_update_current_contract && !f.has_require_auth {
+                let n = next("upgrade-unprotected");
+                findings.push(finding(
+                    "upgrade-unprotected",
+                    n,
+                    Severity::High,
+                    &file.rel,
+                    f.line,
+                    Some(&f.name),
+                    format!(
+                        "`{}` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract",
+                        f.name
+                    ),
+                ));
+            }
+        }
+    }
+
+    if let Some(base) = base {
+        for bf in &base {
+            let cf = cand.iter().find(|c| c.rel == bf.rel);
+            let Some(cf) = cf else {
+                for f in bf.functions.iter().filter(|f| f.is_pub) {
+                    let n = next("entrypoint-removed");
+                    findings.push(finding(
+                        "entrypoint-removed",
+                        n,
+                        Severity::Medium,
+                        &bf.rel,
+                        f.line,
+                        Some(&f.name),
+                        format!("public entry point `{}` exists in the baseline but its file is gone in the candidate", f.name),
+                    ));
+                }
+                continue;
+            };
+            for f in bf.functions.iter().filter(|f| f.is_pub) {
+                match cf.functions.iter().find(|g| g.name == f.name) {
+                    None => {
+                        let n = next("entrypoint-removed");
+                        findings.push(finding(
+                            "entrypoint-removed",
+                            n,
+                            Severity::Medium,
+                            &cf.rel,
+                            f.line,
+                            Some(&f.name),
+                            format!(
+                                "public entry point `{}` was removed; every existing caller breaks",
+                                f.name
+                            ),
+                        ));
+                    }
+                    Some(g) => {
+                        if f.has_require_auth && !g.has_require_auth {
+                            let n = next("auth-removed");
+                            findings.push(finding(
+                                "auth-removed",
+                                n,
+                                Severity::High,
+                                &cf.rel,
+                                g.line,
+                                Some(&g.name),
+                                format!("`{}` required authorisation in the baseline and no longer does", g.name),
+                            ));
+                        }
+                        if f.params != g.params {
+                            let n = next("entrypoint-signature-changed");
+                            findings.push(finding(
+                                "entrypoint-signature-changed",
+                                n,
+                                Severity::Medium,
+                                &cf.rel,
+                                g.line,
+                                Some(&g.name),
+                                format!("`{}` takes {} parameters in the baseline and {} in the candidate", g.name, f.params, g.params),
+                            ));
+                        }
+                    }
+                }
+            }
+            for be in &bf.enums {
+                if let Some(ce) = cf.enums.iter().find(|e| e.name == be.name) {
+                    // Appending variants at the END is backward compatible:
+                    // existing discriminants keep their values. Only removals,
+                    // reorders and mid-list insertions are drift.
+                    let appended_only = ce.variants.len() >= be.variants.len()
+                        && ce.variants[..be.variants.len()] == be.variants[..];
+                    if !appended_only {
+                        let storage = be.name == "DataKey";
+                        let rule = if storage {
+                            "storage-key-drift"
+                        } else {
+                            "enum-variant-drift"
+                        };
+                        let n = next(rule);
+                        findings.push(finding(
+                            rule,
+                            n,
+                            if storage { Severity::High } else { Severity::Medium },
+                            &cf.rel,
+                            ce.line,
+                            None,
+                            format!(
+                                "enum `{}` changed from [{}] to [{}]; stored discriminants no longer line up",
+                                be.name,
+                                be.variants.join(", "),
+                                ce.variants.join(", ")
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    let mut summary = Summary {
+        files_scanned: cand.len() as u32,
+        ..Default::default()
+    };
+    for f in &findings {
+        match f.severity {
+            Severity::High => summary.high += 1,
+            Severity::Medium => summary.medium += 1,
+            Severity::Low => summary.low += 1,
+        }
+    }
+    let verdict = if summary.high > 0 { "fail" } else { "pass" }.to_string();
+    let report_digest = digest_report(&findings, &summary, &verdict);
+    Ok(Report {
+        schema_version: REPORT_SCHEMA.to_string(),
+        tool_version: TOOL_VERSION.to_string(),
+        findings,
+        summary,
+        verdict,
+        report_digest,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BASE: &str = r#"
+pub struct C;
+impl C {
+    pub fn upgrade(env: Env, hash: BytesN<32>) {
+        admin.require_auth();
+        env.deployer().update_current_contract(hash);
+    }
+    pub fn pay(env: Env, to: Address, amount: i128) {
+        to.require_auth();
+    }
+}
+enum DataKey { Admin, Registry, Delay }
+"#;
+
+    #[test]
+    fn unprotected_upgrade_is_flagged() {
+        let src = sanitise(
+            "impl C { pub fn upgrade(e: Env, h: B) { e.deployer().update_current_contract(h); } }",
+        );
+        let fns = extract_functions(&src).unwrap();
+        assert!(fns[0].has_update_current_contract);
+        assert!(!fns[0].has_require_auth);
+    }
+
+    #[test]
+    fn comments_and_strings_do_not_create_false_positives() {
+        let src = sanitise(
+            "impl C { pub fn upgrade(e: Env, h: B) { /* update_current_contract */ let s = \"require_auth\"; admin.require_auth(); e.deployer().update_current_contract(h); } }",
+        );
+        let fns = extract_functions(&src).unwrap();
+        assert!(fns[0].has_require_auth, "real require_auth must be seen");
+        let fns2 = extract_functions(&sanitise("// update_current_contract\nstruct X;")).unwrap();
+        assert!(fns2.is_empty());
+    }
+
+    #[test]
+    fn enums_preserve_variant_order() {
+        let src = sanitise(BASE);
+        let enums = extract_enums(&src).unwrap();
+        let dk = enums.iter().find(|e| e.name == "DataKey").unwrap();
+        assert_eq!(dk.variants, vec!["Admin", "Registry", "Delay"]);
+    }
+
+    #[test]
+    fn unbalanced_braces_are_a_controlled_error_not_a_panic() {
+        let err = extract_functions(&sanitise("pub fn broken() {")).unwrap_err();
+        assert!(format!("{err:#}").contains("unclosed brace"));
+    }
+
+    #[test]
+    fn appended_variants_are_compatible_but_reorders_are_drift() {
+        let base = tempfile::tempdir().unwrap();
+        let cand = tempfile::tempdir().unwrap();
+        for d in [&base, &cand] {
+            std::fs::create_dir(d.path().join("src")).unwrap();
+        }
+        std::fs::write(base.path().join("src/lib.rs"), BASE).unwrap();
+        std::fs::write(
+            cand.path().join("src/lib.rs"),
+            BASE.replace(
+                "enum DataKey { Admin, Registry, Delay }",
+                "enum DataKey { Admin, Registry, Delay, Oracle }",
+            ),
+        )
+        .unwrap();
+        let appended = scan(Some(base.path()), cand.path()).unwrap();
+        assert!(
+            !appended
+                .findings
+                .iter()
+                .any(|f| f.rule == "storage-key-drift"),
+            "appending at the end must not be flagged"
+        );
+
+        std::fs::write(
+            cand.path().join("src/lib.rs"),
+            BASE.replace(
+                "enum DataKey { Admin, Registry, Delay }",
+                "enum DataKey { Registry, Admin, Delay }",
+            ),
+        )
+        .unwrap();
+        let reordered = scan(Some(base.path()), cand.path()).unwrap();
+        assert!(reordered
+            .findings
+            .iter()
+            .any(|f| f.rule == "storage-key-drift"));
+    }
+
+    #[test]
+    fn baseline_is_required_for_diff_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src/lib.rs"), BASE).unwrap();
+        let report = scan(None, dir.path()).unwrap();
+        assert!(
+            report.findings.is_empty(),
+            "no diff checks without a baseline"
+        );
+        assert_eq!(report.verdict, "pass");
+    }
+
+    #[test]
+    fn vulnerable_pair_produces_high_findings_and_stable_digest() {
+        let base = tempfile::tempdir().unwrap();
+        let cand = tempfile::tempdir().unwrap();
+        for d in [&base, &cand] {
+            std::fs::create_dir(d.path().join("src")).unwrap();
+        }
+        std::fs::write(base.path().join("src/lib.rs"), BASE).unwrap();
+        std::fs::write(
+            cand.path().join("src/lib.rs"),
+            BASE.replace("admin.require_auth();", "")
+                .replace("to.require_auth();", "")
+                .replace(
+                    "enum DataKey { Admin, Registry, Delay }",
+                    "enum DataKey { Registry, Admin, Delay }",
+                ),
+        )
+        .unwrap();
+        let r1 = scan(Some(base.path()), cand.path()).unwrap();
+        let r2 = scan(Some(base.path()), cand.path()).unwrap();
+        assert!(
+            r1.summary.high >= 2,
+            "expected upgrade-unprotected + auth-removed + storage drift"
+        );
+        assert_eq!(r1.verdict, "fail");
+        assert_eq!(
+            r1.report_digest, r2.report_digest,
+            "digest must be deterministic"
+        );
+    }
+}

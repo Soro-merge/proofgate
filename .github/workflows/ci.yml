@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: fmt
+        run: cargo fmt --all -- --check
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: tests
+        run: cargo test --workspace
+
+      - name: install Stellar CLI
+        run: cargo install --locked stellar-cli --version 30.1.0
+
+      - name: build contracts
+        run: |
+          cd contracts/registry && stellar contract build && cd ../..
+          cd contracts/guarded && stellar contract build && cd ../..
+          cd contracts/candidate && stellar contract build && cd ../..
+
+      - name: build CLI
+        run: cargo build --release -p guard
+
+      - name: demo (offline replay)
+        run: |
+          mkdir -p bin
+          cp target/release/guard bin/guard
+          bash scripts/demo.sh
+
+      - name: blocked upgrade reproduction (structure only)
+        run: bash -n scripts/reproduce-blocked-upgrade.sh

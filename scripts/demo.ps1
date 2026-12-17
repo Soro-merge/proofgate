@@ -1,0 +1,91 @@
+# Upgrade Guard - one-command demo (PowerShell).
+# Default mode is OFFLINE REPLAY of the recorded testnet deployment.
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/demo.ps1 [-Live]
+param([switch]$Live)
+
+$ErrorActionPreference = 'Stop'
+Set-Location (Join-Path $PSScriptRoot '..')
+$root = (Get-Location).Path
+
+Write-Host "== Upgrade Guard demo =="
+Write-Host "root: $root"
+Write-Host ("mode: " + ($(if ($Live) { 'live' } else { 'offline replay' })))
+
+$guardExe = $null
+if (Test-Path "$root/bin/guard.exe") { $guardExe = "$root/bin/guard.exe" }
+elseif (Test-Path "$root/bin/guard") { $guardExe = "$root/bin/guard" }
+if (-not $guardExe) {
+    Write-Host "No prebuilt binary found in bin/."
+    Write-Host "Build it with: cargo build --release -p guard; copy target/release/guard.exe bin/"
+    Write-Host "Or install Rust first: https://rustup.rs"
+    exit 2
+}
+Write-Host "guard: $guardExe"
+function Step($msg) { Write-Host ""; Write-Host "---- $msg ----" }
+
+$BASELINE = 'fixtures/remediated/baseline'
+$CANDIDATE = 'fixtures/remediated/candidate'
+$WASM = 'contracts/prebuilt/candidate.wasm'
+$CONTRACT = 'CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F'
+$ADMIN = 'GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5'
+$REGISTRY = 'CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX'
+
+Step '1/6 scan the VULNERABLE pair (must fail with named findings)'
+& $guardExe scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate
+$v = $LASTEXITCODE
+if ($v -ne 1) { Write-Host "expected exit code 1, got $v"; exit 1 }
+
+Step '2/6 scan the REMEDIATED pair (must pass)'
+& $guardExe scan --baseline $BASELINE --candidate $CANDIDATE
+if ($LASTEXITCODE -ne 0) { Write-Host "remediated pair must pass"; exit 1 }
+
+Step '3/6 build the attestation receipt (offline)'
+& $guardExe attest --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM --contract-id $CONTRACT --admin-id $ADMIN --attester guard-attester3 --registry $REGISTRY --out out/receipt.json
+
+Step '4/6 verify the receipt by recomputation (must be all MATCH)'
+& $guardExe verify --receipt out/receipt.json --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM
+if ($LASTEXITCODE -ne 0) { Write-Host "verification of the untampered receipt failed"; exit 1 }
+
+Step '5/6 sabotage: a tampered receipt must FAIL verification'
+$receipt = Get-Content out/receipt.json -Raw | ConvertFrom-Json
+$receipt.report_digest = '0' * 64
+$receipt | ConvertTo-Json -Depth 8 | Set-Content out/tampered.json
+& $guardExe verify --receipt out/tampered.json --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM
+if ($LASTEXITCODE -ne 1) { Write-Host "tampered receipt must fail with exit code 1"; exit 1 }
+
+Step '6/6 on-chain evidence (testnet)'
+Write-Host 'registry:  CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX'
+Write-Host 'guarded:   CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F'
+Write-Host 'attested candidate wasm hash: 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51'
+Write-Host 'attestation txs:'
+Write-Host '  https://stellar.expert/explorer/testnet/tx/4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2'
+Write-Host '  https://stellar.expert/explorer/testnet/tx/2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f'
+Write-Host 'allowed upgrade tx (version is now 2):'
+Write-Host '  https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978'
+Write-Host 'unattested upgrade: REJECTED in simulation (UnreachableCodeReached), no tx exists -'
+Write-Host '  reproduce it with scripts/reproduce-blocked-upgrade.sh'
+
+if ($Live) {
+    $stellarCmd = Get-Command stellar -ErrorAction SilentlyContinue
+    if (-not $stellarCmd) {
+        $candidate = "C:\Program Files (x86)\Stellar CLI\stellar.exe"
+        if (Test-Path $candidate) { $stellarCmd = $candidate }
+    }
+    if (-not $stellarCmd) {
+        Write-Host '-Live requested but the Stellar CLI is not on PATH.'
+        Write-Host 'Install: winget install --id Stellar.StellarCLI'
+        exit 2
+    }
+    Step 'LIVE: broadcast a fresh attestation from guard-attester3'
+    $env:PATH = "$env:PATH;C:\Program Files (x86)\Stellar CLI"
+    & $guardExe attest --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM --contract-id $CONTRACT --admin-id $ADMIN --attester guard-attester3 --registry $REGISTRY --out out/receipt-live.json --broadcast
+}
+
+Write-Host ''
+Write-Host 'DEMO COMPLETE'
+if ($Live) {
+    Write-Host 'On-chain attestation was broadcast in this run.'
+} else {
+    Write-Host 'OFFLINE REPLAY: scan/verify ran locally; on-chain IDs and tx hashes are the'
+    Write-Host 'recorded testnet deployment from 2026-12-16, not new transactions from this run.'
+}
