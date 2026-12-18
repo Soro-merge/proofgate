@@ -49,5 +49,10 @@ jobs:
           cp target/release/guard bin/guard
           bash scripts/demo.sh
 
+      - name: demo (clean fallback without prebuilt binary)
+        run: |
+          rm -rf bin
+          bash scripts/demo.sh
+
       - name: blocked upgrade reproduction (structure only)
         run: bash -n scripts/reproduce-blocked-upgrade.sh

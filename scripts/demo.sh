@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Upgrade Guard - one-command demo.
+# Proofgate - one-command demo.
 #
 # Default mode is OFFLINE REPLAY: it uses the real testnet contract IDs and
 # transaction hashes recorded in deployments/testnet.json, and says so.
@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 LIVE="${1:-offline}"
 
-echo "== Upgrade Guard demo =="
+echo "== Proofgate demo =="
 echo "root: $ROOT"
 echo "mode: $LIVE"
 
