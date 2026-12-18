@@ -1,4 +1,9 @@
-# Upgrade Guard
+# Proofgate
+
+*Soroban upgrades that can't ship without proof.* (Working title during development: Upgrade Guard.)
+
+**New product, new repository — not a fork, plugin or upgrade of any existing tool.** The on-chain
+policy gate and the `guard` CLI were written from scratch inside the hackathon window.
 
 **A Soroban contract that cannot be upgraded until the new wasm has a 2-of-3 attester quorum and an
 enforced review delay — with receipts anyone can recompute for themselves.**

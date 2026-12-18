@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proofgate Report</title>
+<style>
+  :root { --bg:#0b0d10; --fg:#e8e8e8; --muted:#888; --accent:#4da3ff; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --card:#12151a; --border:#2a2e36; }
+  * { box-sizing:border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--fg); margin:0; padding:2rem; line-height:1.5; }
+  .container { max-width:900px; margin:0 auto; }
+  header { margin-bottom:2rem; }
+  h1 { font-size:1.8rem; margin:0 0 .5rem; }
+  .subtitle { color:var(--muted); font-size:.95rem; }
+  .badges { display:flex; gap:.5rem; flex-wrap:wrap; margin:1rem 0; }
+  .badge { padding:.2rem .6rem; border-radius:999px; font-size:.75rem; font-weight:600; text-transform:uppercase; }
+  .badge-pass { background:#064e2b; color:#86efac; }
+  .badge-fail { background:#7f1d1d; color:#fca5a5; }
+  .badge-offline { background:#1e3a5f; color:#93c5fd; }
+  .section { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1.25rem; margin:1.5rem 0; }
+  .section h2 { margin-top:0; font-size:1.1rem; display:flex; align-items:center; gap:.5rem; }
+  .section h2::before { content:""; width:4px; height:4px; background:var(--accent); border-radius:50%; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { padding:.6rem .8rem; text-align:left; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:500; }
+  tr:last-child td { border-bottom:none; }
+  .sev-high { color:var(--err); }
+  .sev-medium { color:var(--warn); }
+  .sev-low { color:var(--ok); }
+  code { background:#0a0c10; padding:.1rem .4rem; border-radius:4px; font-size:.85em; }
+  .hash { font-family: monospace; font-size:.8rem; word-break:break-all; }
+  .link { color:var(--accent); text-decoration:none; }
+  .link:hover { text-decoration:underline; }
+  .muted { color:var(--muted); font-size:.85rem; }
+  .grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1rem; }
+  .card h3 { margin:0 0 .5rem; font-size:.9rem; color:var(--muted); }
+  .card .value { font-family:monospace; font-size:.85rem; word-break:break-all; }
+  .verdict { font-weight:700; }
+  .verdict-pass { color:var(--ok); }
+  .verdict-fail { color:var(--err); }
+  .verdict-mismatch { color:var(--err); }
+  footer { margin-top:2rem; color:var(--muted); font-size:.8rem; text-align:center; }
+  .toggle { cursor:pointer; user-select:none; }
+  .details { display:none; margin-top:.5rem; font-size:.85rem; }
+  .details.open { display:block; }
+  @media (max-width:600px) { body { padding:1rem; } h1 { font-size:1.5rem; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Proofgate Report</h1>
+    <div class="subtitle" id="meta"></div>
+    <div class="badges" id="badges"></div>
+  </header>
+
+  <section>
+    <h2>Findings</h2>
+    <table id="findings-table">
+      <thead><tr><th>Rule</th><th>Severity</th><th>File</th><th>Line</th><th>Function</th><th>Message</th></tr>
+    </thead>
+    <tbody id="findings-body"></tbody>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h3>Verdict</h3>
+      <div class="value verdict" id="verdict">—</div>
+    </section>
+    <section class="card">
+      <h3>Report Digest</h3>
+      <div class="value hash" id="digest">—</div>
+    </section>
+    <section class="card">
+      <h3>Wasm Hash</h3>
+      <div class="value hash" id="wasm-hash">—</div>
+    </section>
+    <section class="card">
+      <h3>Contract ID</h3>
+      <div class="value hash" id="contract-id">—</div>
+    </section>
+    <section class="card">
+      <h3>Registry</h3>
+      <div class="value hash" id="registry">—</div>
+    </section>
+    <section class="card">
+      <h3>Attestation TX</h3>
+      <div class="value"><a class="link" id="attest-tx" href="#" target="_blank">—</a></div>
+    </section>
+    <section class="card">
+      <h3>Upgrade TX</h3>
+      <div class="value"><a class="link" id="upgrade-tx" href="#" target="_blank">—</a></div>
+    </section>
+    <section class="card">
+      <h3>Tool Version</h3>
+      <div class="value" id="tool-version">—</div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Verification</h2>
+    <p class="muted">Run <code>guard verify --receipt receipt.json --candidate &lt;path&gt; --baseline &lt;path&gt; --wasm &lt;wasm&gt;</code> to recompute and compare.</p>
+    <div class="card">
+      <div class="muted" id="verify-status">Not yet verified</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Explorer Links</h2>
+    <div class="grid">
+      <a class="card link" id="explorer-registry" href="#" target="_blank">
+        <h3>Registry Contract</h3>
+        <div class="value hash">—</div>
+      </a>
+      <a class="card link" id="explorer-guarded" href="#" target="_blank">
+        <h3>Guarded Contract</h3>
+        <div class="value hash">—</div>
+      </a>
+      <a class="card link" id="explorer-attest1" href="#" target="_blank">
+        <h3>Attestation 1</h3>
+        <div class="value hash">—</div>
+      </a>
+      <a class="card link" id="explorer-attest2" href="#" target="_blank">
+        <h3>Attestation 2</h3>
+        <div class="value hash">—</div>
+      </a>
+      <a class="card link" id="explorer-attest3" href="#" target="_blank">
+        <h3>Attestation 3</h3>
+        <div class="value hash">—</div>
+      </a>
+      <a class="card link" id="explorer-upgrade" href="#" target="_blank">
+        <h3>Allowed Upgrade</h3>
+        <div class="value hash">—</div>
+      </a>
+    </div>
+  </section>
+
+  <footer>
+    Generated by <a href="https://github.com/Soro-merge/proofgate" class="link">Proofgate</a> — Soroban upgrades that can't ship without proof.
+  </footer>
+</div>
+
+<script>
+(function() {
+  const EXPLORER = "https://stellar.expert/explorer/testnet";
+  async function load() {
+    try {
+      const res = await fetch("receipt.json");
+      if (!res.ok) throw new Error("receipt.json not found");
+      const r = await res.json();
+      render(r);
+    } catch (e) {
+      document.getElementById("meta").textContent = "No receipt.json found. Run `guard attest` to generate one.";
+      document.getElementById("verdict").textContent = "No data";
+    }
+  }
+  function render(r) {
+    document.getElementById("meta").textContent = `Contract: ${r.contract_id} · Network: ${r.network} · Tool: ${r.tool_version}`;
+    const b = document.getElementById("badges");
+    b.innerHTML = `<span class="badge ${r.verdict==='pass'?'badge-pass':'badge-fail'}">${r.verdict.toUpperCase()}</span>` +
+      (r.offline ? '<span class="badge badge-offline">OFFLINE REPLAY</span>' : '');
+    document.getElementById("verdict").textContent = r.verdict.toUpperCase();
+    document.getElementById("verdict").className = "value verdict " + (r.verdict==='pass'?'verdict-pass':'verdict-fail');
+    document.getElementById("digest").textContent = r.report_digest;
+    document.getElementById("wasm-hash").textContent = r.wasm_hash;
+    document.getElementById("contract-id").textContent = r.contract_id;
+    document.getElementById("registry").textContent = r.registry;
+    document.getElementById("tool-version").textContent = r.tool_version;
+    document.getElementById("attest-tx").textContent = r.attestation_txs?.join(", ") || "—";
+    document.getElementById("attest-tx").href = r.attestation_txs?.map(t => `${EXPLORER}/tx/${t}`).join(", ") || "#";
+    document.getElementById("upgrade-tx").textContent = r.upgrade_tx || "—";
+    document.getElementById("upgrade-tx").href = r.upgrade_tx ? `${EXPLORER}/tx/${r.upgrade_tx}` : "#";
+    const expl = document.getElementById("explorer-registry");
+    expl.href = `${EXPLORER}/contract/${r.registry}`;
+    expl.querySelector(".value").textContent = r.registry;
+    document.getElementById("explorer-guarded").href = `${EXPLORER}/contract/${r.contract_id}`;
+    document.getElementById("explorer-guarded").querySelector(".value").textContent = r.contract_id;
+    document.getElementById("explorer-attest1").href = r.attestation_txs?.[0] ? `${EXPLORER}/tx/${r.attestation_txs[0]}` : "#";
+    document.getElementById("explorer-attest1").querySelector(".value").textContent = r.attestation_txs?.[0] || "—";
+    document.getElementById("explorer-attest2").href = r.attestation_txs?.[1] ? `${EXPLORER}/tx/${r.attestation_txs[1]}` : "#";
+    document.getElementById("explorer-attest2").querySelector(".value").textContent = r.attestation_txs?.[1] || "—";
+    document.getElementById("explorer-attest3").href = r.attestation_txs?.[2] ? `${EXPLORER}/tx/${r.attestation_txs[2]}` : "#";
+    document.getElementById("explorer-attest3").querySelector(".value").textContent = r.attestation_txs?.[2] || "—";
+    document.getElementById("explorer-upgrade").href = r.upgrade_tx ? `${EXPLORER}/tx/${r.upgrade_tx}` : "#";
+    document.getElementById("explorer-upgrade").querySelector(".value").textContent = r.upgrade_tx || "—";
+
+    if (r.findings) {
+      const tb = document.getElementById("findings-body");
+      tb.innerHTML = r.findings.map(f => `
+        <tr>
+          <td><code>${f.rule}</code></td>
+          <td><span class="sev-${f.severity.toLowerCase()}">${f.severity}</span></td>
+          <td>${f.file}</td>
+          <td>${f.line}</td>
+          <td>${f.function || "—"}</td>
+          <td>${f.message}</td>
+        </tr>
+      `).join("");
+    }
+  }
+  load();
+})();
+</script>
+</body>
+</html>

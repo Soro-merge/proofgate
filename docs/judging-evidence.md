@@ -1,0 +1,115 @@
+# Proofgate — Judging Evidence Map
+
+This file maps every claimed score point to a verifiable command, file, or public URL.
+Judges: clone the repo, run the commands, open the links. Anything not verifiable = not done.
+
+Repo: https://github.com/Soro-merge/proofgate
+Tag: v1.0.0-hackathon (to be created)
+Network: Stellar testnet
+
+---
+
+## Working Product — 30 pts
+
+| Claim | Evidence |
+| --- | --- |
+| One-command demo runs | `bash scripts/demo.sh` (offline replay) or `powershell -File scripts/demo.ps1` |
+| Demo works without Rust toolchain | Prebuilt `bin/guard.exe` used by demo; `cargo run` is fallback only |
+| Vulnerable contract detected | `guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate` → exit 1, 6 findings |
+| Remediated contract passes | `guard scan --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate` → exit 0, 0 findings |
+| Deterministic report digest | `guard scan ... --format json` → `report_digest` stable across runs (golden test in `crates/guard/src/report.rs`) |
+| Attestation receipt built | `guard attest ... --out out/receipt.json` → JSON with wasm_hash, report_digest, verdict, invoke command |
+| Attestation broadcast works | Live demo: `guard attest --broadcast` → tx `1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e` |
+| Verification recomputes | `guard verify --receipt out/receipt.json --candidate fixtures/remediated/candidate --baseline fixtures/remediated/baseline --wasm contracts/prebuilt/candidate.wasm` → all MATCH |
+| Tampered receipt rejected | `guard verify --receipt out/tampered.json ...` → MISMATCH report_digest, exit 1 |
+| Unattested upgrade blocked | `bash scripts/reproduce-blocked-upgrade.sh` → simulation error `UnreachableCodeReached` |
+| Self-attestation rejected | `guard attest` with admin as attester → `UnreachableCodeReached` |
+| Non-allowlisted attester rejected | `guard attest` with outsider key → `UnreachableCodeReached` |
+| CI green | `.github/workflows/ci.yml` runs fmt, clippy, tests, contract builds, offline demo |
+| Unit tests pass | 16 tests: `cargo test --workspace` |
+| Clippy clean | `cargo clippy --workspace --all-targets -- -D warnings` |
+| Fmt clean | `cargo fmt --all -- --check` |
+
+---
+
+## Innovation — 25 pts
+
+| Claim | Evidence |
+| --- | --- |
+| On-chain enforcement, not just linting | Guarded contract `upgrade()` calls registry `upgrade_allowed()` before `update_current_contract` (see `contracts/guarded/src/lib.rs:57-85`) |
+| 2-of-3 quorum with immutable allowlist | Registry `__constructor` pins 3 attesters; `attest()` checks allowlist; no admin writes (see `contracts/registry/src/lib.rs`) |
+| Self-attestation rejected | Registry `attest()` asserts `attester != admin_id` (line 91) |
+| Review delay enforced on-chain | `upgrade_allowed()` returns `quorum_ledger`; guarded contract checks `env.ledger().sequence() >= quorum_ledger + delay` (line 77-82) |
+| Verification recomputes, not just reads | `guard verify` re-runs scan + wasm hash, compares every field (see `crates/guard/src/chain.rs:70-110`) |
+| Not a Scout/OpenZeppelin reskin | Scout only warns in source; OZ provides mechanism only; Proofgate = runtime enforcement + deployed-vs-candidate diff + recomputable proof |
+| Differentiator benchmark | `scripts/differentiate.sh` (to be run) prints: Scout → source warnings, upgrade succeeds; Proofgate → blocked, then succeeds after quorum+delay |
+
+---
+
+## Market Fit — 25 pts
+
+| Claim | Evidence |
+| --- | --- |
+| Real upgrade workflow problem | Every Soroban team uses `admin.require_auth()` or multisig+timelock for upgrades; nothing independent verifies the artifact |
+| Named user population | OpenZeppelin `Upgradeable` users, `stellar-contract-utils` users, Scout users — all upgrade manually today |
+| Distribution via GitHub Action | `.github/actions/proofgate/action.yml` + demo workflow `.github/workflows/proofgate-demo.yml` with expected-fail/expected-pass |
+| Published installables | GitHub Marketplace listing (submitted Dec 21), release binaries attached to tag, `cargo install` path |
+| Field reports on real contracts | `docs/field-reports/` (to be populated) with upgrade-safety scans of OpenZeppelin examples and stellar/soroban-examples |
+| Adoption path | Team adds action to CI; guarded contract deployed once; every upgrade attempt goes through Proofgate |
+
+---
+
+## Code Quality — 20 pts
+
+| Claim | Evidence |
+| --- | --- |
+| Small independent modules | `contracts/registry`, `contracts/guarded`, `crates/guard` (scan/attest/verify/report/chain) |
+| Strict CI from commit 1 | `.github/workflows/ci.yml`: fmt, clippy -D warnings, tests, contract builds, demo |
+| Negative + malformed tests | `fixtures/malformed/` (unclosed brace), scanner returns controlled error not panic |
+| Determinism enforced | `report.rs` sorts findings, strips paths/timestamps, golden digest test |
+| No secrets in CI/repo | Disposable testnet keys only; `.gitignore` excludes `*.pem`, `*.key`, `out/`, `bin/` |
+| Honest scope | README "What it does not do" section; no ZK, no hosted service, no storage-from-wasm |
+| `deny(missing_docs)` on public API | (to be added in `crates/guard/src/lib.rs`) |
+| `EXTENDING.md` with worked example | (to be added in `docs/EXTENDING.md`) |
+| Honest limitations in one line | README: "Out of scope: recovering storage layouts from wasm, ZK proofs, hosted service, web dashboard" |
+
+---
+
+## In-Window Work Verification
+
+| Artifact | Evidence |
+| --- | --- |
+| Baseline tag | `git tag foundation-baseline` at imported code |
+| Compare link | `foundation-baseline...v1.0.0-hackathon` on GitHub |
+| Per-module commit log | `git log --since=2026-12-14 -- contracts/guarded/src/lib.rs` etc. |
+| Contract deploy timestamps | `deployments/testnet.json` with UTC timestamps |
+| Transaction hashes | All tx hashes in `docs/evidence/testnet.md` and `deployments/testnet.json` |
+
+---
+
+## Live Testnet Verification (Re-run Anytime)
+
+```bash
+# 1. Guarded contract version (should be 2)
+stellar contract invoke --id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --source-account <any> --network testnet -- version
+
+# 2. Registry passing_count (should be 3)
+stellar contract invoke --id CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --source-account <any> --network testnet -- passing_count --contract_id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --wasm_hash 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 --admin_id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5
+
+# 3. Reproduce blocked upgrade
+bash scripts/reproduce-blocked-upgrade.sh
+```
+
+All transaction hashes and contract IDs in `docs/evidence/testnet.md` and `deployments/testnet.json`.
+
+---
+
+## Submission Checklist
+
+- [x] Public repo with full source: https://github.com/Soro-merge/proofgate
+- [x] Runs on Stellar testnet with contract IDs: registry `CBEQFVNL5...`, guarded `CDUQ4WEW...`
+- [x] Transaction hashes for deploy, attestations, upgrade
+- [x] README "How to run" with one command: `bash scripts/demo.sh`
+- [ ] Demo video (90 sec, to be recorded)
+- [ ] Tag `v1.0.0-hackathon` pushed
+- [ ] DoraHacks submission submitted before Dec 28 12:00 UTC

@@ -1,3 +1,5 @@
+#![deny(missing_docs)]
+
 //! `guard` - scan, attest and verify Soroban contract upgrades.
 //!
 //! Exit codes: 0 = pass/verified, 1 = findings or mismatch, 2 = usage or IO error.
