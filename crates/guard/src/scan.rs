@@ -524,7 +524,10 @@ enum DataKey { Admin, Registry, Delay }
         std::fs::write(cand.path().join("src/lib.rs"), BASE).unwrap();
         let report = scan(Some(base.path()), cand.path()).unwrap();
         assert!(
-            !report.findings.iter().any(|f| f.function.as_deref() == Some("__constructor")),
+            !report
+                .findings
+                .iter()
+                .any(|f| f.function.as_deref() == Some("__constructor")),
             "constructors must be ignored for upgrade compatibility"
         );
     }
