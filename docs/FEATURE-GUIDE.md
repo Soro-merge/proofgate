@@ -103,5 +103,7 @@ does not broadcast on-chain.
 - Not verified by execution on this machine: macOS binaries were built on native
   runner labels and their Mach-O CPU types were checked (`x86_64` vs `arm64`), but
   the binaries were not executed on macOS hardware here.
-- Pending external action: DoraHacks login/submission (login is not available in
-  this environment) and a narrated 90-second screen recording.
+- Submitted: DoraHacks Build https://dorahacks.io/build/55387 is under review;
+  submission verification is in `docs/verification/dorahacks-submission.md`.
+- Not recorded: an optional narrated 90-second screen recording. The linked MP4/GIF
+  is a real-output clip rendered from the actual terminal log.

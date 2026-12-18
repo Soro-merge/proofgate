@@ -1,7 +1,11 @@
-# Proofgate — DoraHacks Stellar Hacks: Full Orbit Submission DRAFT
+# Proofgate — DoraHacks Stellar Hacks: Full Orbit Submission
 
-Pre-filled for submission before 2026-12-28 12:00 UTC. This is a working draft, not a submitted
-application. Unchecked items at the bottom remain incomplete and must not be presented as done.
+**SUBMITTED on 2026-12-18.** DoraHacks confirmed that Proofgate was submitted to
+Stellar Hacks: Full Orbit and is **under review**. Build:
+https://dorahacks.io/build/55387
+
+The text below records the submitted project content and supporting evidence. The optional narrated
+video remains unrecorded; the linked MP4/GIF is a real-output clip rendered from the actual terminal log.
 
 ---
 
@@ -124,9 +128,9 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 - [x] Runs on Stellar testnet with contract IDs: registry `CBEQFVNL5...`, guarded `CDUQ4WEW...`
 - [x] Transaction hashes provided for all on-chain events
 - [x] README "How to run" with one command: `bash scripts/demo.sh`
-- [ ] Demo video recorded (90 sec)
+- [ ] Optional narrated demo video recorded (90 sec); real-output MP4/GIF is linked above
 - [x] Tag `v1.0.0-hackathon` pushed and release published: https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon
-- [ ] Submission before 2026-12-28 12:00 UTC
+- [x] Submitted on 2026-12-18 and under review: https://dorahacks.io/build/55387
 
 ---
 
@@ -138,6 +142,6 @@ Target: **2026-12-28 12:00 UTC** (32-hour buffer before hard deadline 2026-12-29
 
 ## Contact
 
-Builder: Soro-merge
-Email: [via GitHub profile]
-Telegram: [Soro-merge team]
+Builder: Independent builder (DoraHacks account `eleven-smg`)
+Email: [via DoraHacks account]
+Telegram: [provided privately to the organizers through DoraHacks]

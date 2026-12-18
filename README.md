@@ -120,7 +120,7 @@ deployments/           recorded testnet deployment (IDs, tx hashes)
 docs/evidence/         the verification guide and every transaction link
 ```
 
-Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
+Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
 
 All product code in this repository was written inside the Stellar Hacks: Full Orbit window
 (2026-12-16 onward). The independent-check architecture is inspired by our earlier static-analysis
