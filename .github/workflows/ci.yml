@@ -26,8 +26,13 @@ jobs:
       - name: tests
         run: cargo test --workspace
 
-      - name: install Stellar CLI
-        run: cargo install --locked stellar-cli --version 30.1.0
+      - name: install Stellar CLI (official prebuilt binary)
+        run: |
+          curl -fsSL https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz -o /tmp/stellar-cli.tar.gz
+          echo "3b63e324c205273d06bced9a629b8b797b39bd160c75badfc261cebf0fcba67b  /tmp/stellar-cli.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/stellar-cli.tar.gz -C /tmp
+          sudo install -m 0755 /tmp/stellar /usr/local/bin/stellar
+          stellar --version
 
       - name: build contracts
         run: |
