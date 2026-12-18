@@ -124,12 +124,56 @@ must catch it, and it does.
 
 ---
 
+## 4. OpenZeppelin lazy-v1 → lazy-v2 (real breaking-change finding)
+
+**Source:** same OpenZeppelin repository, `examples/upgradeable/lazy-v1` versus `lazy-v2`.
+
+**Command:**
+
+```bash
+guard scan --baseline <repo>/lazy-v1 --candidate <repo>/lazy-v2 --format json
+```
+
+**Result: one medium finding, verdict `pass` (medium does not block).**
+
+```json
+{
+  "schema_version": "guard-report/1",
+  "tool_version": "0.1.0",
+  "findings": [
+    {
+      "id": "entrypoint-signature-changed-1",
+      "rule": "entrypoint-signature-changed",
+      "severity": "medium",
+      "file": "src/contract.rs",
+      "line": 39,
+      "function": "set_score",
+      "message": "`set_score` takes 3 parameters in the baseline and 4 in the candidate"
+    }
+  ],
+  "summary": { "high": 0, "medium": 1, "low": 0, "files_scanned": 2 },
+  "verdict": "pass",
+  "report_digest": "fab0733acb0bd9563fa3cd869291cf70974606236befd4c9d8faead92b32878c"
+}
+```
+
+**Interpretation:** this is a real API break, not an invented vulnerability: v1 exposes
+`set_score(env, user, points)`, while v2 exposes `set_score(env, user, points, level)`.
+Existing callers using the v1 signature must change. The report is in
+`docs/field-reports/oz-lazy-v1-to-v2.json`.
+
+**Parser improvement produced by this scan:** the first run also flagged removal of
+`__constructor`. That was a false positive because constructors do not run during an upgrade.
+The scanner now ignores `__constructor` for upgrade compatibility, with a regression test.
+The output above is the corrected rerun, not a hand-edited result.
+
 ## Summary
 
 | Scan | Result | What it demonstrates |
 | --- | --- | --- |
 | SDF upgradeable example (old→new) | PASS, 0 findings | Append-only upgrades are not false-positived |
 | OpenZeppelin lazy-v1 | PASS, 0 findings | Audited code scans clean |
+| OpenZeppelin lazy-v1 → lazy-v2 | 1 medium finding | Real public-signature break detected |
 | Own vulnerable fixture | FAIL, high finding | Removal of `require_auth` is caught |
 
 **What this does NOT show:** a real-world vulnerability found in someone else's deployed contract.

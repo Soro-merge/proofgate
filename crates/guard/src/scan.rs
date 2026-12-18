@@ -329,7 +329,11 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
         for bf in &base {
             let cf = cand.iter().find(|c| c.rel == bf.rel);
             let Some(cf) = cf else {
-                for f in bf.functions.iter().filter(|f| f.is_pub) {
+                for f in bf
+                    .functions
+                    .iter()
+                    .filter(|f| f.is_pub && f.name != "__constructor")
+                {
                     let n = next("entrypoint-removed");
                     findings.push(finding(
                         "entrypoint-removed",
@@ -343,7 +347,11 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                 }
                 continue;
             };
-            for f in bf.functions.iter().filter(|f| f.is_pub) {
+            for f in bf
+                .functions
+                .iter()
+                .filter(|f| f.is_pub && f.name != "__constructor")
+            {
                 match cf.functions.iter().find(|g| g.name == f.name) {
                     None => {
                         let n = next("entrypoint-removed");
@@ -497,6 +505,28 @@ enum DataKey { Admin, Registry, Delay }
     fn unbalanced_braces_are_a_controlled_error_not_a_panic() {
         let err = extract_functions(&sanitise("pub fn broken() {")).unwrap_err();
         assert!(format!("{err:#}").contains("unclosed brace"));
+    }
+
+    #[test]
+    fn constructor_changes_are_not_upgrade_breakages() {
+        let base = tempfile::tempdir().unwrap();
+        let cand = tempfile::tempdir().unwrap();
+        for d in [&base, &cand] {
+            std::fs::create_dir(d.path().join("src")).unwrap();
+        }
+        std::fs::write(
+            base.path().join("src/lib.rs"),
+            "impl C { pub fn __constructor(env: Env, admin: Address) { admin.require_auth(); } pub fn upgrade(env: Env, hash: BytesN<32>) { admin.require_auth(); env.deployer().update_current_contract(hash); } }",
+        )
+        .unwrap();
+        // v2 removes the constructor: constructors are not called on upgrade,
+        // so this must not be reported as an entry-point removal.
+        std::fs::write(cand.path().join("src/lib.rs"), BASE).unwrap();
+        let report = scan(Some(base.path()), cand.path()).unwrap();
+        assert!(
+            !report.findings.iter().any(|f| f.function.as_deref() == Some("__constructor")),
+            "constructors must be ignored for upgrade compatibility"
+        );
     }
 
     #[test]
