@@ -1,206 +1,46 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Proofgate Report</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proofgate report</title>
 <style>
-  :root { --bg:#0b0d10; --fg:#e8e8e8; --muted:#888; --accent:#4da3ff; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --card:#12151a; --border:#2a2e36; }
-  * { box-sizing:border-box; }
-  body { font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--fg); margin:0; padding:2rem; line-height:1.5; }
-  .container { max-width:900px; margin:0 auto; }
-  header { margin-bottom:2rem; }
-  h1 { font-size:1.8rem; margin:0 0 .5rem; }
-  .subtitle { color:var(--muted); font-size:.95rem; }
-  .badges { display:flex; gap:.5rem; flex-wrap:wrap; margin:1rem 0; }
-  .badge { padding:.2rem .6rem; border-radius:999px; font-size:.75rem; font-weight:600; text-transform:uppercase; }
-  .badge-pass { background:#064e2b; color:#86efac; }
-  .badge-fail { background:#7f1d1d; color:#fca5a5; }
-  .badge-offline { background:#1e3a5f; color:#93c5fd; }
-  .section { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1.25rem; margin:1.5rem 0; }
-  .section h2 { margin-top:0; font-size:1.1rem; display:flex; align-items:center; gap:.5rem; }
-  .section h2::before { content:""; width:4px; height:4px; background:var(--accent); border-radius:50%; }
-  table { width:100%; border-collapse:collapse; font-size:.9rem; }
-  th, td { padding:.6rem .8rem; text-align:left; border-bottom:1px solid var(--border); }
-  th { color:var(--muted); font-weight:500; }
-  tr:last-child td { border-bottom:none; }
-  .sev-high { color:var(--err); }
-  .sev-medium { color:var(--warn); }
-  .sev-low { color:var(--ok); }
-  code { background:#0a0c10; padding:.1rem .4rem; border-radius:4px; font-size:.85em; }
-  .hash { font-family: monospace; font-size:.8rem; word-break:break-all; }
-  .link { color:var(--accent); text-decoration:none; }
-  .link:hover { text-decoration:underline; }
-  .muted { color:var(--muted); font-size:.85rem; }
-  .grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1rem; }
-  .card h3 { margin:0 0 .5rem; font-size:.9rem; color:var(--muted); }
-  .card .value { font-family:monospace; font-size:.85rem; word-break:break-all; }
-  .verdict { font-weight:700; }
-  .verdict-pass { color:var(--ok); }
-  .verdict-fail { color:var(--err); }
-  .verdict-mismatch { color:var(--err); }
-  footer { margin-top:2rem; color:var(--muted); font-size:.8rem; text-align:center; }
-  .toggle { cursor:pointer; user-select:none; }
-  .details { display:none; margin-top:.5rem; font-size:.85rem; }
-  .details.open { display:block; }
-  @media (max-width:600px) { body { padding:1rem; } h1 { font-size:1.5rem; } }
+:root{--bg:#0b0d10;--fg:#e8e8e8;--muted:#9aa4b2;--accent:#67b7ff;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--card:#141920;--line:#2a3340}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,sans-serif;padding:2rem}.wrap{max-width:1050px;margin:auto}h1{margin:0 0 .3rem;font-size:1.8rem}.sub{color:var(--muted);margin-bottom:1.5rem}.badge{display:inline-block;padding:.25rem .7rem;border-radius:999px;font-size:.75rem;font-weight:700;letter-spacing:.04em}.pass{background:#123d29;color:var(--ok)}.fail{background:#501c24;color:var(--err)}.offline{background:#19344e;color:#93c5fd}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:1rem}.card,section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem}section{margin:1rem 0}h2{font-size:1.05rem;margin:0 0 .8rem}h3{font-size:.8rem;color:var(--muted);margin:0 0 .35rem;text-transform:uppercase;letter-spacing:.06em}.value{font-family:ui-monospace,monospace;font-size:.82rem;overflow-wrap:anywhere}.high{color:var(--err)}.medium{color:var(--warn)}.low{color:var(--ok)}table{border-collapse:collapse;width:100%;font-size:.86rem}th,td{text-align:left;padding:.55rem;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}tr:last-child td{border:0}code{background:#080b0f;padding:.1rem .3rem;border-radius:4px}a{color:var(--accent)}.note{color:var(--muted);font-size:.85rem}.match{color:var(--ok)}.mismatch{color:var(--err)}footer{color:var(--muted);font-size:.8rem;margin-top:1.5rem;text-align:center}@media(max-width:650px){body{padding:1rem}table{display:block;overflow-x:auto}}
 </style>
 </head>
-<body>
-<div class="container">
-  <header>
-    <h1>Proofgate Report</h1>
-    <div class="subtitle" id="meta"></div>
-    <div class="badges" id="badges"></div>
-  </header>
-
-  <section>
-    <h2>Findings</h2>
-    <table id="findings-table">
-      <thead><tr><th>Rule</th><th>Severity</th><th>File</th><th>Line</th><th>Function</th><th>Message</th></tr>
-    </thead>
-    <tbody id="findings-body"></tbody>
-  </section>
-
-  <div class="grid">
-    <section class="card">
-      <h3>Verdict</h3>
-      <div class="value verdict" id="verdict">—</div>
-    </section>
-    <section class="card">
-      <h3>Report Digest</h3>
-      <div class="value hash" id="digest">—</div>
-    </section>
-    <section class="card">
-      <h3>Wasm Hash</h3>
-      <div class="value hash" id="wasm-hash">—</div>
-    </section>
-    <section class="card">
-      <h3>Contract ID</h3>
-      <div class="value hash" id="contract-id">—</div>
-    </section>
-    <section class="card">
-      <h3>Registry</h3>
-      <div class="value hash" id="registry">—</div>
-    </section>
-    <section class="card">
-      <h3>Attestation TX</h3>
-      <div class="value"><a class="link" id="attest-tx" href="#" target="_blank">—</a></div>
-    </section>
-    <section class="card">
-      <h3>Upgrade TX</h3>
-      <div class="value"><a class="link" id="upgrade-tx" href="#" target="_blank">—</a></div>
-    </section>
-    <section class="card">
-      <h3>Tool Version</h3>
-      <div class="value" id="tool-version">—</div>
-    </section>
-  </div>
-
-  <section>
-    <h2>Verification</h2>
-    <p class="muted">Run <code>guard verify --receipt receipt.json --candidate &lt;path&gt; --baseline &lt;path&gt; --wasm &lt;wasm&gt;</code> to recompute and compare.</p>
-    <div class="card">
-      <div class="muted" id="verify-status">Not yet verified</div>
-    </div>
-  </section>
-
-  <section>
-    <h2>Explorer Links</h2>
-    <div class="grid">
-      <a class="card link" id="explorer-registry" href="#" target="_blank">
-        <h3>Registry Contract</h3>
-        <div class="value hash">—</div>
-      </a>
-      <a class="card link" id="explorer-guarded" href="#" target="_blank">
-        <h3>Guarded Contract</h3>
-        <div class="value hash">—</div>
-      </a>
-      <a class="card link" id="explorer-attest1" href="#" target="_blank">
-        <h3>Attestation 1</h3>
-        <div class="value hash">—</div>
-      </a>
-      <a class="card link" id="explorer-attest2" href="#" target="_blank">
-        <h3>Attestation 2</h3>
-        <div class="value hash">—</div>
-      </a>
-      <a class="card link" id="explorer-attest3" href="#" target="_blank">
-        <h3>Attestation 3</h3>
-        <div class="value hash">—</div>
-      </a>
-      <a class="card link" id="explorer-upgrade" href="#" target="_blank">
-        <h3>Allowed Upgrade</h3>
-        <div class="value hash">—</div>
-      </a>
-    </div>
-  </section>
-
-  <footer>
-    Generated by <a href="https://github.com/Soro-merge/proofgate" class="link">Proofgate</a> — Soroban upgrades that can't ship without proof.
-  </footer>
+<body><main class="wrap">
+<h1>Proofgate report</h1>
+<div class="sub" id="meta">Loading real report.json and receipt.json from this directory…</div>
+<div id="badges"></div>
+<section><h2>Scanner findings</h2><div class="note" id="scan-summary"></div><table><thead><tr><th>Rule</th><th>Severity</th><th>Location</th><th>Explanation</th></tr></thead><tbody id="findings"></tbody></table></section>
+<div class="grid">
+<section><h3>Report digest</h3><div class="value" id="digest">—</div></section>
+<section><h3>Candidate wasm SHA-256</h3><div class="value" id="wasm">—</div></section>
+<section><h3>Guarded contract</h3><div class="value" id="contract">—</div></section>
+<section><h3>Registry contract</h3><div class="value" id="registry">—</div></section>
+<section><h3>CLI version</h3><div class="value" id="version">—</div></section>
+<section><h3>Verification</h3><div class="value" id="verify">Run guard verify to recompute every field.</div></section>
 </div>
-
+<section><h2>On-chain publication command</h2><div class="value" id="invoke">—</div><p class="note">Replace <code>&lt;ATTESTER_ADDRESS&gt;</code> with the attester's public key, or run <code>guard attest --broadcast</code> with a configured Stellar CLI identity.</p></section>
+<section><h2>Verified testnet evidence</h2><table><tbody>
+<tr><td>Guarded upgrade (version 2)</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978" target="_blank" rel="noreferrer">cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978</a></td></tr>
+<tr><td>Attestation 1</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2" target="_blank" rel="noreferrer">4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2</a></td></tr>
+<tr><td>Attestation 2</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f" target="_blank" rel="noreferrer">2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f</a></td></tr>
+<tr><td>Attestation 3 (CLI)</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e" target="_blank" rel="noreferrer">1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e</a></td></tr>
+</tbody></table><p class="note">The blocked upgrade was rejected during simulation, so no transaction exists for it. Reproduce with <code>scripts/reproduce-blocked-upgrade.sh</code>.</p></section>
+<footer>Static, zero-backend page. Data comes only from generated report.json and receipt.json; no output is invented by this page.</footer>
+</main>
 <script>
-(function() {
-  const EXPLORER = "https://stellar.expert/explorer/testnet";
-  async function load() {
-    try {
-      const res = await fetch("receipt.json");
-      if (!res.ok) throw new Error("receipt.json not found");
-      const r = await res.json();
-      render(r);
-    } catch (e) {
-      document.getElementById("meta").textContent = "No receipt.json found. Run `guard attest` to generate one.";
-      document.getElementById("verdict").textContent = "No data";
-    }
-  }
-  function render(r) {
-    document.getElementById("meta").textContent = `Contract: ${r.contract_id} · Network: ${r.network} · Tool: ${r.tool_version}`;
-    const b = document.getElementById("badges");
-    b.innerHTML = `<span class="badge ${r.verdict==='pass'?'badge-pass':'badge-fail'}">${r.verdict.toUpperCase()}</span>` +
-      (r.offline ? '<span class="badge badge-offline">OFFLINE REPLAY</span>' : '');
-    document.getElementById("verdict").textContent = r.verdict.toUpperCase();
-    document.getElementById("verdict").className = "value verdict " + (r.verdict==='pass'?'verdict-pass':'verdict-fail');
-    document.getElementById("digest").textContent = r.report_digest;
-    document.getElementById("wasm-hash").textContent = r.wasm_hash;
-    document.getElementById("contract-id").textContent = r.contract_id;
-    document.getElementById("registry").textContent = r.registry;
-    document.getElementById("tool-version").textContent = r.tool_version;
-    document.getElementById("attest-tx").textContent = r.attestation_txs?.join(", ") || "—";
-    document.getElementById("attest-tx").href = r.attestation_txs?.map(t => `${EXPLORER}/tx/${t}`).join(", ") || "#";
-    document.getElementById("upgrade-tx").textContent = r.upgrade_tx || "—";
-    document.getElementById("upgrade-tx").href = r.upgrade_tx ? `${EXPLORER}/tx/${r.upgrade_tx}` : "#";
-    const expl = document.getElementById("explorer-registry");
-    expl.href = `${EXPLORER}/contract/${r.registry}`;
-    expl.querySelector(".value").textContent = r.registry;
-    document.getElementById("explorer-guarded").href = `${EXPLORER}/contract/${r.contract_id}`;
-    document.getElementById("explorer-guarded").querySelector(".value").textContent = r.contract_id;
-    document.getElementById("explorer-attest1").href = r.attestation_txs?.[0] ? `${EXPLORER}/tx/${r.attestation_txs[0]}` : "#";
-    document.getElementById("explorer-attest1").querySelector(".value").textContent = r.attestation_txs?.[0] || "—";
-    document.getElementById("explorer-attest2").href = r.attestation_txs?.[1] ? `${EXPLORER}/tx/${r.attestation_txs[1]}` : "#";
-    document.getElementById("explorer-attest2").querySelector(".value").textContent = r.attestation_txs?.[1] || "—";
-    document.getElementById("explorer-attest3").href = r.attestation_txs?.[2] ? `${EXPLORER}/tx/${r.attestation_txs[2]}` : "#";
-    document.getElementById("explorer-attest3").querySelector(".value").textContent = r.attestation_txs?.[2] || "—";
-    document.getElementById("explorer-upgrade").href = r.upgrade_tx ? `${EXPLORER}/tx/${r.upgrade_tx}` : "#";
-    document.getElementById("explorer-upgrade").querySelector(".value").textContent = r.upgrade_tx || "—";
-
-    if (r.findings) {
-      const tb = document.getElementById("findings-body");
-      tb.innerHTML = r.findings.map(f => `
-        <tr>
-          <td><code>${f.rule}</code></td>
-          <td><span class="sev-${f.severity.toLowerCase()}">${f.severity}</span></td>
-          <td>${f.file}</td>
-          <td>${f.line}</td>
-          <td>${f.function || "—"}</td>
-          <td>${f.message}</td>
-        </tr>
-      `).join("");
-    }
-  }
-  load();
-})();
+const $=id=>document.getElementById(id);const text=(id,v)=>{$(id).textContent=v??'—'};
+async function get(name){const r=await fetch(name,{cache:'no-store'});if(!r.ok)throw Error(name+' missing');return r.json()}
+function render(report,receipt){
+ const pass=report.verdict==='pass';$('badges').innerHTML=`<span class="badge ${pass?'pass':'fail'}">${report.verdict.toUpperCase()}</span> <span class="badge offline">LOCAL ANALYSIS</span>`;
+ text('meta',`${report.schema_version} · ${report.summary.files_scanned} file(s) scanned · report generated by guard ${report.tool_version}`);
+ text('scan-summary',`${report.findings.length} finding(s): high=${report.summary.high}, medium=${report.summary.medium}, low=${report.summary.low}`);
+ $('findings').innerHTML=report.findings.length?report.findings.map(f=>`<tr><td><code>${f.id}</code><br>${f.rule}</td><td class="${f.severity}">${f.severity}</td><td>${f.file}:${f.line}${f.function?'<br>'+f.function:''}</td><td>${f.message}</td></tr>`).join(''):'<tr><td colspan="4">No findings. The scanner passed this candidate.</td></tr>';
+ text('digest',report.report_digest);text('version',report.tool_version);
+ if(receipt){text('wasm',receipt.wasm_hash);text('contract',receipt.contract_id);text('registry',receipt.registry);text('invoke',receipt.invoke_command);text('verify',`Receipt schema ${receipt.schema_version}. Run guard verify --receipt receipt.json --candidate <dir> --baseline <dir> --wasm <file> to recompute.`)}
+}
+(async()=>{try{const [report,receipt]=await Promise.all([get('report.json'),get('receipt.json').catch(()=>null)]);render(report,receipt)}catch(e){text('meta','Could not load report.json. Generate it with: guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --out report.json --format json');text('scan-summary',e.message)}})();
 </script>
-</body>
-</html>
+</body></html>

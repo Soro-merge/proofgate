@@ -10,12 +10,12 @@ crates/guard/
   src/
     main.rs        # CLI entry point (scan / attest / verify)
     scan.rs        # Source-level diffing (baseline vs candidate)
-    report.rs      # Report struct, deterministic digest
-    chain.rs       # Attestation receipt + on-chain broadcast + verification
-    report.rs      # Shared types (Finding, Report, Receipt, Digest)
+    report.rs      # Shared types and the deterministic digest
+    chain.rs       # Receipt building, broadcast and recompute verification
 ```
 
 Each module is independent; adding a check touches only `scan.rs` and its tests.
+The binary crate is `main.rs`; there is no separate `crates/guard/src/lib.rs`.
 
 ---
 
@@ -26,42 +26,33 @@ Each module is independent; adding a check touches only `scan.rs` and its tests.
 In `scan.rs`, pick a unique rule ID (e.g., `enum-variant-drift`, `storage-key-drift`) and a
 `Severity` (`High`, `Medium`, `Low`).
 
-### 2. Implement the detection logic
+### 2. Implement and register the detection logic
 
-Add a function in `scan.rs` that takes the baseline and candidate `SourceFile` lists and returns
-`Vec<Finding>`. Follow the existing pattern:
+Add the check inside `scan()` in `scan.rs`, following the existing inline pattern.
+`next("rule-id")` allocates the finding number and `finding(...)` builds the record:
 
 ```rust
-fn check_my_new_rule(base: &[SourceFile], cand: &[SourceFile]) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    for cfile in cand {
-        let bfile = base.iter().find(|b| b.rel == cfile.rel);
-        if let Some(bfile) = bfile {
-            // compare bfile and cfile for your property
-            if violation {
-                findings.push(Finding {
-                    id: format!("my-new-rule-{}", next_id("my-new-rule")),
-                    rule: "my-new-rule".to_string(),
-                    severity: Severity::High,
-                    file: cfile.rel.clone(),
-                    line: offending_line,
-                    function: Some(fn_name),
-                    message: format!("...explanation..."),
-                });
-            }
+for file in &cand {
+    for f in &file.functions {
+        if /* your violation condition */ {
+            let n = next("my-new-rule");
+            findings.push(finding(
+                "my-new-rule",
+                n,
+                Severity::High,
+                &file.rel,
+                f.line,
+                Some(&f.name),
+                format!("...explanation..."),
+            ));
         }
     }
-    findings
 }
 ```
 
-### 3. Register the check
-
-In `scan::scan()`, call your function and extend the `findings` vector:
-
-```rust
-findings.extend(check_my_new_rule(base, cand));
-```
+For a baseline comparison, iterate the baseline `SourceFile` values, find the candidate file with
+the same relative path, and compare their `functions` or `enums`. Keep new checks independent of
+other rules and do not flag backward-compatible additions.
 
 ### 4. Write tests
 
@@ -83,7 +74,7 @@ fn my_new_rule_digest_is_stable() { ... }
 
 ```bash
 cargo test -p guard my_new_rule
-cargo test -p guard --lib
+cargo test -p guard
 ```
 
 ---
@@ -170,8 +161,10 @@ cd crates/guard && cargo test && cd ../..
 
 ## Code Style
 
-- `#![deny(missing_docs)]` on all public items (add to `crates/guard/src/lib.rs` and contract `lib.rs`)
-- No `unwrap` in library code; use `anyhow::Context` with `bail!`
+- `#![deny(missing_docs)]` is enabled in `crates/guard/src/main.rs`; document new public CLI items.
+  Do not enable it on Soroban contracts because their macros generate undocumented items.
+- Avoid `unwrap` on user-controlled CLI input; use `anyhow::Context` and `bail!`. Contract storage
+  invariants may use `unwrap` where failure is intentional and covered by a test.
 - Findings sorted by `(rule, file, line, id)` before digest
 - No absolute paths, timestamps, or machine-specific data in digests
 - `anyhow` for errors, `thiserror` not needed (small crate)

@@ -1,6 +1,7 @@
-# Proofgate — DoraHacks Stellar Hacks: Full Orbit Submission Draft
+# Proofgate — DoraHacks Stellar Hacks: Full Orbit Submission DRAFT
 
-Pre-filled for submission before 2026-12-28 12:00 UTC. All fields verified against eligibility.
+Pre-filled for submission before 2026-12-28 12:00 UTC. This is a working draft, not a submitted
+application. Unchecked items at the bottom remain incomplete and must not be presented as done.
 
 ---
 
@@ -74,8 +75,8 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 - Repository: https://github.com/Soro-merge/proofgate
 - Documentation: https://github.com/Soro-merge/proofgate/tree/main/docs
 - CONTRIBUTING: https://github.com/Soro-merge/proofgate/blob/main/CONTRIBUTING.md
-- Drips Wave application: Soro-merge org (approved for Stellar Wave)
-- Live demo video: (to be uploaded, 90 seconds)
+- Drips Wave application for Soro-merge/soroban-mergeguard: pending review (not an approval)
+- Live demo video: NOT YET RECORDED (90 seconds planned)
 
 ---
 
@@ -83,8 +84,8 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 
 - **Reused:** Soroban SDK 29, standard crates (clap, serde, sha2, anyhow, hex), architecture inspired by earlier static-analysis work (`soroban-mergeguard`).
 - **New (in-window):** Registry contract, Guarded contract, Candidate v2, `guard` CLI (scan/attest/verify), fixtures, demo scripts, GitHub Action, report page, docs, CI/release workflows.
-- **Baseline tag:** `foundation-baseline` (compare: `foundation-baseline...v1.0.0-hackathon` on GitHub)
-- All product code in this repository was written inside the hackathon window (2026-12-14 onward).
+- **Initial product commit:** `7b23de9`. No pre-existing product repository was imported, so there is
+  no `foundation-baseline` tag. All product code was written inside the hackathon window.
 
 ---
 
@@ -119,8 +120,9 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 - [x] Runs on Stellar testnet with contract IDs: registry `CBEQFVNL5...`, guarded `CDUQ4WEW...`
 - [x] Transaction hashes provided for all on-chain events
 - [x] README "How to run" with one command: `bash scripts/demo.sh`
-- [x] Demo video recorded (90 sec)
-- [x] Submission before 2026-12-28 12:00 UTC
+- [ ] Demo video recorded (90 sec)
+- [ ] Tag `v1.0.0-hackathon` pushed and release verified
+- [ ] Submission before 2026-12-28 12:00 UTC
 
 ---
 

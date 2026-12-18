@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proofgate report</title>
+<style>
+:root{--bg:#0b0d10;--fg:#e8e8e8;--muted:#9aa4b2;--accent:#67b7ff;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--card:#141920;--line:#2a3340}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,sans-serif;padding:2rem}.wrap{max-width:1050px;margin:auto}h1{margin:0 0 .3rem;font-size:1.8rem}.sub{color:var(--muted);margin-bottom:1.5rem}.badge{display:inline-block;padding:.25rem .7rem;border-radius:999px;font-size:.75rem;font-weight:700;letter-spacing:.04em}.pass{background:#123d29;color:var(--ok)}.fail{background:#501c24;color:var(--err)}.offline{background:#19344e;color:#93c5fd}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:1rem}.card,section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem}section{margin:1rem 0}h2{font-size:1.05rem;margin:0 0 .8rem}h3{font-size:.8rem;color:var(--muted);margin:0 0 .35rem;text-transform:uppercase;letter-spacing:.06em}.value{font-family:ui-monospace,monospace;font-size:.82rem;overflow-wrap:anywhere}.high{color:var(--err)}.medium{color:var(--warn)}.low{color:var(--ok)}table{border-collapse:collapse;width:100%;font-size:.86rem}th,td{text-align:left;padding:.55rem;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}tr:last-child td{border:0}code{background:#080b0f;padding:.1rem .3rem;border-radius:4px}a{color:var(--accent)}.note{color:var(--muted);font-size:.85rem}.match{color:var(--ok)}.mismatch{color:var(--err)}footer{color:var(--muted);font-size:.8rem;margin-top:1.5rem;text-align:center}@media(max-width:650px){body{padding:1rem}table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body><main class="wrap">
+<h1>Proofgate report</h1>
+<div class="sub" id="meta">Loading real report.json and receipt.json from this directory…</div>
+<div id="badges"></div>
+<section><h2>Scanner findings</h2><div class="note" id="scan-summary"></div><table><thead><tr><th>Rule</th><th>Severity</th><th>Location</th><th>Explanation</th></tr></thead><tbody id="findings"></tbody></table></section>
+<div class="grid">
+<section><h3>Report digest</h3><div class="value" id="digest">—</div></section>
+<section><h3>Candidate wasm SHA-256</h3><div class="value" id="wasm">—</div></section>
+<section><h3>Guarded contract</h3><div class="value" id="contract">—</div></section>
+<section><h3>Registry contract</h3><div class="value" id="registry">—</div></section>
+<section><h3>CLI version</h3><div class="value" id="version">—</div></section>
+<section><h3>Verification</h3><div class="value" id="verify">Run guard verify to recompute every field.</div></section>
+</div>
+<section><h2>On-chain publication command</h2><div class="value" id="invoke">—</div><p class="note">Replace <code>&lt;ATTESTER_ADDRESS&gt;</code> with the attester's public key, or run <code>guard attest --broadcast</code> with a configured Stellar CLI identity.</p></section>
+<section><h2>Verified testnet evidence</h2><table><tbody>
+<tr><td>Guarded upgrade (version 2)</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978" target="_blank" rel="noreferrer">cf4de2506acaf86ad4a3416dcb6e65bfd9f30e6b94b3218b50c85abca5d75978</a></td></tr>
+<tr><td>Attestation 1</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2" target="_blank" rel="noreferrer">4bf9df74b046522e6ca12843da1503ee53c7167617f7fa27ff5b2882abccacb2</a></td></tr>
+<tr><td>Attestation 2</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f" target="_blank" rel="noreferrer">2c9b6d2e241a94fe8cc7c148d1c9078b12f5715125eed94f03f6a5fc8e0f654f</a></td></tr>
+<tr><td>Attestation 3 (CLI)</td><td class="value"><a href="https://stellar.expert/explorer/testnet/tx/1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e" target="_blank" rel="noreferrer">1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e</a></td></tr>
+</tbody></table><p class="note">The blocked upgrade was rejected during simulation, so no transaction exists for it. Reproduce with <code>scripts/reproduce-blocked-upgrade.sh</code>.</p></section>
+<footer>Static, zero-backend page. Data comes only from generated report.json and receipt.json; no output is invented by this page.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);const text=(id,v)=>{$(id).textContent=v??'—'};
+async function get(name){const r=await fetch(name,{cache:'no-store'});if(!r.ok)throw Error(name+' missing');return r.json()}
+function render(report,receipt){
+ const pass=report.verdict==='pass';$('badges').innerHTML=`<span class="badge ${pass?'pass':'fail'}">${report.verdict.toUpperCase()}</span> <span class="badge offline">LOCAL ANALYSIS</span>`;
+ text('meta',`${report.schema_version} · ${report.summary.files_scanned} file(s) scanned · report generated by guard ${report.tool_version}`);
+ text('scan-summary',`${report.findings.length} finding(s): high=${report.summary.high}, medium=${report.summary.medium}, low=${report.summary.low}`);
+ $('findings').innerHTML=report.findings.length?report.findings.map(f=>`<tr><td><code>${f.id}</code><br>${f.rule}</td><td class="${f.severity}">${f.severity}</td><td>${f.file}:${f.line}${f.function?'<br>'+f.function:''}</td><td>${f.message}</td></tr>`).join(''):'<tr><td colspan="4">No findings. The scanner passed this candidate.</td></tr>';
+ text('digest',report.report_digest);text('version',report.tool_version);
+ if(receipt){text('wasm',receipt.wasm_hash);text('contract',receipt.contract_id);text('registry',receipt.registry);text('invoke',receipt.invoke_command);text('verify',`Receipt schema ${receipt.schema_version}. Run guard verify --receipt receipt.json --candidate <dir> --baseline <dir> --wasm <file> to recompute.`)}
+}
+(async()=>{try{const [report,receipt]=await Promise.all([get('report.json'),get('receipt.json').catch(()=>null)]);render(report,receipt)}catch(e){text('meta','Could not load report.json. Generate it with: guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --out report.json --format json');text('scan-summary',e.message)}})();
+</script>
+</body></html>

@@ -29,8 +29,9 @@ Windows PowerShell:
 powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
 ```
 
-The demo needs **no Rust toolchain** if a prebuilt `guard` binary is in `bin/` (release binaries are attached to
-the GitHub release; `demo.sh` falls back to `cargo run -p guard` otherwise). It prints:
+The demo needs **no Rust toolchain** if a prebuilt `guard` binary is in `bin/`. Release binaries will be
+attached to the `v1.0.0-hackathon` GitHub release once the release workflow has run; until then, a clean
+clone falls back to `cargo run -p guard`, which **does require Rust**. The demo prints:
 
 1. the vulnerable contract pair failing with six named findings (rule id, file:line, why);
 2. the remediated pair passing;

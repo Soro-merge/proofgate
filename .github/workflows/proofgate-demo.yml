@@ -13,21 +13,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build vulnerable contract
-        run: |
-          cd examples/consumer
-          cargo build --release --target wasm32v1-none
-
-      - name: Run Proofgate (should FAIL)
-        uses: ./.github/actions/proofgate
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          path: examples/consumer
-          candidate-path: examples/consumer
-          wasm: examples/consumer/target/wasm32v1-none/release/consumer_example.wasm
-          contract-id: CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F
-          admin-id: GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5
-          attester: guard-attester1
-          registry: CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX
+          targets: wasm32v1-none
+
+      - name: Build guard CLI
+        run: cargo build --release -p guard
+
+      - name: Run Proofgate scan (should FAIL with findings)
+        id: scan
+        run: |
+          set +e
+          ./target/release/guard scan \
+            --baseline examples/consumer/fixed \
+            --candidate examples/consumer \
+            --format json
+          EXIT_CODE=$?
+          set -e
+          echo "scan_exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
+          echo "Expected exit code 1, got $EXIT_CODE"
+          if [ "$EXIT_CODE" -ne 1 ]; then
+            echo "FAIL: expected exit code 1 for vulnerable contract, got $EXIT_CODE"
+            exit 1
+          fi
+          echo "PASS: vulnerable contract correctly detected as vulnerable"
+        shell: bash
 
   expected-pass:
     name: Expected Pass (Remediated Contract)
@@ -35,18 +45,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build remediated contract
-        run: |
-          cd examples/consumer/fixed
-          cargo build --release --target wasm32v1-none
-
-      - name: Run Proofgate (should PASS)
-        uses: ./.github/actions/proofgate
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          path: examples/consumer
-          candidate-path: examples/consumer/fixed
-          wasm: examples/consumer/fixed/target/wasm32v1-none/release/consumer_example_fixed.wasm
-          contract-id: CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F
-          admin-id: GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5
-          attester: guard-attester2
-          registry: CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX
+          targets: wasm32v1-none
+
+      - name: Build guard CLI
+        run: cargo build --release -p guard
+
+      - name: Run Proofgate scan (should PASS with zero findings)
+        id: scan
+        run: |
+          set +e
+          ./target/release/guard scan \
+            --baseline examples/consumer/fixed \
+            --candidate examples/consumer/fixed \
+            --format json
+          EXIT_CODE=$?
+          set -e
+          echo "scan_exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
+          echo "Expected exit code 0, got $EXIT_CODE"
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "FAIL: expected exit code 0 for remediated contract, got $EXIT_CODE"
+            exit 1
+          fi
+          echo "PASS: remediated contract correctly detected as safe"
+        shell: bash

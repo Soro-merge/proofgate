@@ -1,4 +1,4 @@
-# Upgrade Guard - one-command demo (PowerShell).
+# Proofgate - one-command demo (PowerShell).
 # Default mode is OFFLINE REPLAY of the recorded testnet deployment.
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/demo.ps1 [-Live]
 param([switch]$Live)
@@ -7,20 +7,36 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $root = (Get-Location).Path
 
-Write-Host "== Upgrade Guard demo =="
+Write-Host "== Proofgate demo =="
 Write-Host "root: $root"
 Write-Host ("mode: " + ($(if ($Live) { 'live' } else { 'offline replay' })))
 
 $guardExe = $null
 if (Test-Path "$root/bin/guard.exe") { $guardExe = "$root/bin/guard.exe" }
 elseif (Test-Path "$root/bin/guard") { $guardExe = "$root/bin/guard" }
+$useCargo = $false
 if (-not $guardExe) {
-    Write-Host "No prebuilt binary found in bin/."
-    Write-Host "Build it with: cargo build --release -p guard; copy target/release/guard.exe bin/"
-    Write-Host "Or install Rust first: https://rustup.rs"
-    exit 2
+    if (Get-Command cargo -ErrorAction SilentlyContinue) {
+        $useCargo = $true
+        Write-Host 'No prebuilt binary found; using cargo run -p guard (Rust required).'
+    } else {
+        Write-Host 'No prebuilt binary in bin/ and no Rust toolchain found.'
+        Write-Host 'Either download the release binary into bin/, or install Rust: https://rustup.rs'
+        exit 2
+    }
+} else {
+    Write-Host "guard: $guardExe"
 }
-Write-Host "guard: $guardExe"
+
+# Automatic $args preserves every subcommand argument exactly as passed.
+function Invoke-Guard {
+    if ($script:useCargo) {
+        & cargo run --quiet -p guard -- @args
+    } else {
+        & $script:guardExe @args
+    }
+    return $LASTEXITCODE
+}
 function Step($msg) { Write-Host ""; Write-Host "---- $msg ----" }
 
 $BASELINE = 'fixtures/remediated/baseline'
@@ -31,26 +47,26 @@ $ADMIN = 'GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5'
 $REGISTRY = 'CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX'
 
 Step '1/6 scan the VULNERABLE pair (must fail with named findings)'
-& $guardExe scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate
+Invoke-Guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate
 $v = $LASTEXITCODE
 if ($v -ne 1) { Write-Host "expected exit code 1, got $v"; exit 1 }
 
 Step '2/6 scan the REMEDIATED pair (must pass)'
-& $guardExe scan --baseline $BASELINE --candidate $CANDIDATE
+Invoke-Guard scan --baseline $BASELINE --candidate $CANDIDATE
 if ($LASTEXITCODE -ne 0) { Write-Host "remediated pair must pass"; exit 1 }
 
 Step '3/6 build the attestation receipt (offline)'
-& $guardExe attest --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM --contract-id $CONTRACT --admin-id $ADMIN --attester guard-attester3 --registry $REGISTRY --out out/receipt.json
+Invoke-Guard attest --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM --contract-id $CONTRACT --admin-id $ADMIN --attester guard-attester3 --registry $REGISTRY --out out/receipt.json
 
 Step '4/6 verify the receipt by recomputation (must be all MATCH)'
-& $guardExe verify --receipt out/receipt.json --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM
+Invoke-Guard verify --receipt out/receipt.json --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM
 if ($LASTEXITCODE -ne 0) { Write-Host "verification of the untampered receipt failed"; exit 1 }
 
 Step '5/6 sabotage: a tampered receipt must FAIL verification'
 $receipt = Get-Content out/receipt.json -Raw | ConvertFrom-Json
 $receipt.report_digest = '0' * 64
 $receipt | ConvertTo-Json -Depth 8 | Set-Content out/tampered.json
-& $guardExe verify --receipt out/tampered.json --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM
+Invoke-Guard verify --receipt out/tampered.json --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM
 if ($LASTEXITCODE -ne 1) { Write-Host "tampered receipt must fail with exit code 1"; exit 1 }
 
 Step '6/6 on-chain evidence (testnet)'
@@ -78,7 +94,7 @@ if ($Live) {
     }
     Step 'LIVE: broadcast a fresh attestation from guard-attester3'
     $env:PATH = "$env:PATH;C:\Program Files (x86)\Stellar CLI"
-    & $guardExe attest --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM --contract-id $CONTRACT --admin-id $ADMIN --attester guard-attester3 --registry $REGISTRY --out out/receipt-live.json --broadcast
+    Invoke-Guard attest --baseline $BASELINE --candidate $CANDIDATE --wasm $WASM --contract-id $CONTRACT --admin-id $ADMIN --attester guard-attester3 --registry $REGISTRY --out out/receipt-live.json --broadcast
 }
 
 Write-Host ''

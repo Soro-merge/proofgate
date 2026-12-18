@@ -1,0 +1,67 @@
+{
+  "schema_version": "guard-report/1",
+  "tool_version": "0.1.0",
+  "findings": [
+    {
+      "id": "upgrade-unprotected-1",
+      "rule": "upgrade-unprotected",
+      "severity": "high",
+      "file": "src/lib.rs",
+      "line": 24,
+      "function": "upgrade",
+      "message": "`upgrade` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract"
+    },
+    {
+      "id": "auth-removed-1",
+      "rule": "auth-removed",
+      "severity": "high",
+      "file": "src/lib.rs",
+      "line": 24,
+      "function": "upgrade",
+      "message": "`upgrade` required authorisation in the baseline and no longer does"
+    },
+    {
+      "id": "auth-removed-2",
+      "rule": "auth-removed",
+      "severity": "high",
+      "file": "src/lib.rs",
+      "line": 29,
+      "function": "pay",
+      "message": "`pay` required authorisation in the baseline and no longer does"
+    },
+    {
+      "id": "entrypoint-signature-changed-1",
+      "rule": "entrypoint-signature-changed",
+      "severity": "medium",
+      "file": "src/lib.rs",
+      "line": 29,
+      "function": "pay",
+      "message": "`pay` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+      "id": "entrypoint-removed-1",
+      "rule": "entrypoint-removed",
+      "severity": "medium",
+      "file": "src/lib.rs",
+      "line": 39,
+      "function": "balance",
+      "message": "public entry point `balance` was removed; every existing caller breaks"
+    },
+    {
+      "id": "storage-key-drift-1",
+      "rule": "storage-key-drift",
+      "severity": "high",
+      "file": "src/lib.rs",
+      "line": 8,
+      "message": "enum `DataKey` changed from [Admin, Registry, Delay] to [Registry, Admin, Delay]; stored discriminants no longer line up"
+    }
+  ],
+  "summary": {
+    "high": 4,
+    "medium": 2,
+    "low": 0,
+    "files_scanned": 1
+  },
+  "verdict": "fail",
+  "report_digest": "05b442f7afef9b6f8aa70885a7beff28d5c4a83dbef3fdab4dff9f8303a39add"
+}

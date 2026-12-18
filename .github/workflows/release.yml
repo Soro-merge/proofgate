@@ -5,67 +5,90 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
-  release:
-    name: Create Release
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+  cli:
+    name: CLI (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-latest
+            artifact: guard-linux-x86_64
+            binary: guard
+          - name: macos-x86_64
+            os: macos-latest
+            artifact: guard-macos-x86_64
+            binary: guard
+          - name: macos-aarch64
+            os: macos-latest
+            artifact: guard-macos-aarch64
+            binary: guard
+            target: aarch64-apple-darwin
+          - name: windows-x86_64
+            os: windows-latest
+            artifact: guard-windows-x86_64.exe
+            binary: guard.exe
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32v1-none
-          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: build CLI (Linux)
-        run: cargo build --release -p guard
+      - name: Add target (ARM macOS only)
+        if: ${{ matrix.target }}
+        run: rustup target add ${{ matrix.target }}
 
-      - name: build CLI (macOS)
-        run: |
-          rustup target add x86_64-apple-darwin aarch64-apple-darwin
-          cargo build --release -p guard --target x86_64-apple-darwin
-          cargo build --release -p guard --target aarch64-apple-darwin
+      - name: Build guard for this operating system
+        run: cargo build --release -p guard ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+        shell: bash
 
-      - name: build CLI (Windows)
-        run: |
-          rustup target add x86_64-pc-windows-gnu
-          cargo build --release -p guard --target x86_64-pc-windows-gnu
-
-      - name: build contracts
-        run: |
-          cargo install --locked stellar-cli --version 30.1.0
-          cd contracts/registry && stellar contract build && cd ../..
-          cd contracts/guarded && stellar contract build && cd ../..
-          cd contracts/candidate && stellar contract build && cd ../..
-
-      - name: prepare artifacts
+      - name: Package binary and checksum
+        shell: bash
         run: |
           mkdir -p dist
-          cp target/release/guard dist/guard-linux-x86_64
-          cp target/x86_64-apple-darwin/release/guard dist/guard-macos-x86_64
-          cp target/aarch64-apple-darwin/release/guard dist/guard-macos-aarch64
-          cp target/x86_64-pc-windows-gnu/release/guard.exe dist/guard-windows-x86_64.exe
-          cp contracts/registry/target/wasm32v1-none/release/registry.wasm dist/
-          cp contracts/guarded/target/wasm32v1-none/release/guarded.wasm dist/
-          cp contracts/candidate/target/wasm32v1-none/release/candidate.wasm dist/
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+          if [ "${{ matrix.target }}" = "" ]; then
+            cp target/release/${{ matrix.binary }} dist/${{ matrix.artifact }}
+          else
+            cp target/${{ matrix.target }}/release/${{ matrix.binary }} dist/${{ matrix.artifact }}
+          fi
+          cd dist
+          sha256sum ${{ matrix.artifact }} > ${{ matrix.artifact }}.sha256
 
-      - name: Create Release
+      - name: Attach binary to the release
         uses: softprops/action-gh-release@v1
         with:
           files: |
-            dist/guard-linux-x86_64
-            dist/guard-macos-x86_64
-            dist/guard-macos-aarch64
-            dist/guard-windows-x86_64.exe
+            dist/${{ matrix.artifact }}
+            dist/${{ matrix.artifact }}.sha256
+          generate_release_notes: true
+
+  wasms:
+    name: Prebuilt contract wasms
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package committed wasms and checksums
+        run: |
+          mkdir -p dist
+          cp contracts/prebuilt/registry.wasm dist/
+          cp contracts/prebuilt/guarded.wasm dist/
+          cp contracts/prebuilt/candidate.wasm dist/
+          cd dist
+          sha256sum registry.wasm guarded.wasm candidate.wasm > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attach wasms to the release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
             dist/registry.wasm
             dist/guarded.wasm
             dist/candidate.wasm
             dist/SHA256SUMS.txt
-          generate_release_notes: true
-          draft: false
-          prerelease: false

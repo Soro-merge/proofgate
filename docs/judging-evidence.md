@@ -53,8 +53,8 @@ Network: Stellar testnet
 | Real upgrade workflow problem | Every Soroban team uses `admin.require_auth()` or multisig+timelock for upgrades; nothing independent verifies the artifact |
 | Named user population | OpenZeppelin `Upgradeable` users, `stellar-contract-utils` users, Scout users — all upgrade manually today |
 | Distribution via GitHub Action | `.github/actions/proofgate/action.yml` + demo workflow `.github/workflows/proofgate-demo.yml` with expected-fail/expected-pass |
-| Published installables | GitHub Marketplace listing (submitted Dec 21), release binaries attached to tag, `cargo install` path |
-| Field reports on real contracts | `docs/field-reports/` (to be populated) with upgrade-safety scans of OpenZeppelin examples and stellar/soroban-examples |
+| Published installables | **NOT DONE:** no Marketplace listing or release binaries yet. Composite action source exists; a release workflow is present but has not run |
+| Field reports on real contracts | `docs/field-reports/real-scans.md`: SDF upgrade example and OpenZeppelin lazy-v1 scans, both PASS, plus vulnerable control with findings |
 | Adoption path | Team adds action to CI; guarded contract deployed once; every upgrade attempt goes through Proofgate |
 
 ---
@@ -79,8 +79,8 @@ Network: Stellar testnet
 
 | Artifact | Evidence |
 | --- | --- |
-| Baseline tag | `git tag foundation-baseline` at imported code |
-| Compare link | `foundation-baseline...v1.0.0-hackathon` on GitHub |
+| Initial product commit | `7b23de9`; no product repository was imported, so there is no `foundation-baseline` tag |
+| Compare link | To be created from the initial product commit to the final tag once the tag exists |
 | Per-module commit log | `git log --since=2026-12-14 -- contracts/guarded/src/lib.rs` etc. |
 | Contract deploy timestamps | `deployments/testnet.json` with UTC timestamps |
 | Transaction hashes | All tx hashes in `docs/evidence/testnet.md` and `deployments/testnet.json` |
