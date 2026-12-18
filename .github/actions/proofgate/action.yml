@@ -17,29 +17,39 @@ inputs:
   wasm:
     description: "Path to the candidate wasm file (for attestation)"
     required: false
+    default: ""
   contract-id:
     description: "Guarded contract ID on testnet/mainnet (for attestation)"
     required: false
+    default: ""
   admin-id:
     description: "Guarded contract admin address (for attestation)"
     required: false
+    default: ""
   attester:
     description: "Stellar CLI identity alias for the attestation signer"
     required: false
+    default: ""
   registry:
     description: "Proofgate registry contract ID"
     required: false
+    default: ""
   network:
     description: "Stellar network (testnet or mainnet)"
     required: false
     default: "testnet"
   binary:
-    description: "Path to the guard CLI binary (default: download from release)"
+    description: "Path to the guard CLI binary (default: download from the latest release)"
     required: false
+    default: ""
   version:
-    description: "Proofgate CLI version to download if no binary provided"
+    description: "Proofgate CLI release tag to download when no binary is provided"
     required: false
     default: "latest"
+  artifact-name:
+    description: "Prefix for uploaded workflow artifacts"
+    required: false
+    default: "proofgate-report"
 
 outputs:
   verdict:
@@ -48,98 +58,126 @@ outputs:
   report-path:
     description: "Path to the JSON report"
     value: ${{ steps.scan.outputs.report }}
+  report-digest:
+    description: "Deterministic digest of the scan report"
+    value: ${{ steps.scan.outputs.digest }}
+  exit-code:
+    description: "guard scan exit code (0 pass, 1 findings)"
+    value: ${{ steps.scan.outputs.exit-code }}
   receipt-path:
-    description: "Path to the attestation receipt (if wasm provided)"
+    description: "Path to the attestation receipt (empty if attestation inputs were not supplied)"
     value: ${{ steps.attest.outputs.receipt }}
 
 runs:
   using: "composite"
   steps:
-    - name: Download guard binary
+    - name: Download verified guard binary
       if: ${{ inputs.binary == '' }}
-      id: download
-      run: |
-        VERSION=${{ inputs.version }}
-        if [ "$VERSION" = "latest" ]; then
-          URL="https://github.com/Soro-merge/proofgate/releases/latest/download/guard-linux-x86_64"
-        else
-          URL="https://github.com/Soro-merge/proofgate/releases/download/${VERSION}/guard-linux-x86_64"
-        fi
-        curl -L "$URL" -o guard
-        chmod +x guard
-        echo "binary=guard" >> $GITHUB_OUTPUT
       shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${{ inputs.version }}" = "latest" ]; then
+          BASE="https://github.com/Soro-merge/proofgate/releases/latest/download"
+        else
+          BASE="https://github.com/Soro-merge/proofgate/releases/download/${{ inputs.version }}"
+        fi
+        curl -fsSL "$BASE/guard-linux-x86_64" -o guard-linux-x86_64
+        curl -fsSL "$BASE/guard-linux-x86_64.sha256" -o guard-linux-x86_64.sha256
+        sha256sum -c guard-linux-x86_64.sha256
+        mv guard-linux-x86_64 guard
+        chmod +x guard
 
     - name: Use provided binary
       if: ${{ inputs.binary != '' }}
-      id: local
+      shell: bash
       run: |
+        set -euo pipefail
         cp "${{ inputs.binary }}" guard
         chmod +x guard
-        echo "binary=guard" >> $GITHUB_OUTPUT
-      shell: bash
 
     - name: Scan for upgrade hazards
       id: scan
-      run: |
-        ./guard scan \
-          --baseline ${{ inputs.path }} \
-          --candidate ${{ inputs.candidate-path }} \
-          --out report.json \
-          --format json
-        VERDICT=$(jq -r .verdict report.json)
-        REPORT_DIGEST=$(jq -r .report_digest report.json)
-        echo "verdict=$VERDICT" >> $GITHUB_OUTPUT
-        echo "report=report.json" >> $GITHUB_OUTPUT
-        echo "digest=$REPORT_DIGEST" >> $GITHUB_OUTPUT
       shell: bash
+      run: |
+        set +e
+        ./guard scan \
+          --baseline "${{ inputs.path }}" \
+          --candidate "${{ inputs.candidate-path }}" \
+          --out report.json \
+          --format json > scan-stdout.json 2> scan-stderr.log
+        CODE=$?
+        set -e
+        cat scan-stderr.log >&2 || true
+        if [ ! -s report.json ]; then
+          echo "Proofgate: guard scan produced no report (exit $CODE)" >&2
+          cat scan-stderr.log >&2 || true
+          exit 2
+        fi
+        if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 1 ]; then
+          echo "Proofgate: unexpected guard exit code $CODE" >&2
+          exit "$CODE"
+        fi
+        VERDICT=$(jq -r .verdict report.json)
+        DIGEST=$(jq -r .report_digest report.json)
+        {
+          echo "verdict=$VERDICT"
+          echo "digest=$DIGEST"
+          echo "report=report.json"
+          echo "exit-code=$CODE"
+        } >> "$GITHUB_OUTPUT"
+        echo "Proofgate verdict: $VERDICT (exit $CODE)"
 
-    - name: Annotate findings on PR
-      if: github.event_name == 'pull_request'
-      uses: actions/github-script@v7
-      with:
-        script: |
-          const fs = require('fs');
-          const report = JSON.parse(fs.readFileSync('report.json', 'utf8'));
-          for (const f of report.findings) {
-            await github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: `**Proofgate [${f.severity}]** \`${f.rule}\` at ${f.file}:${f.line}${f.function ? ` in ${f.function}` : ''}\n\n${f.message}`
-            });
-          }
+    - name: Annotate findings
+      shell: bash
+      run: |
+        jq -r '.findings[] | "::\(if .severity == "high" then "error" elif .severity == "medium" then "warning" else "notice" end) file=\(.file),line=\(.line),title=\(.rule)::\(.message)"' report.json
 
     - name: Build attestation receipt
       id: attest
       if: ${{ inputs.wasm != '' && inputs.contract-id != '' && inputs.admin-id != '' && inputs.attester != '' && inputs.registry != '' }}
-      run: |
-        ./guard attest \
-          --baseline ${{ inputs.path }} \
-          --candidate ${{ inputs.candidate-path }} \
-          --wasm ${{ inputs.wasm }} \
-          --contract-id ${{ inputs.contract-id }} \
-          --admin-id ${{ inputs.admin-id }} \
-          --attester ${{ inputs.attester }} \
-          --registry ${{ inputs.registry }} \
-          --network ${{ inputs.network }} \
-          --out receipt.json
-        echo "receipt=receipt.json" >> $GITHUB_OUTPUT
       shell: bash
-      env:
-        STELLAR_CLI_VERSION: 30.1.0
+      run: |
+        set +e
+        ./guard attest \
+          --baseline "${{ inputs.path }}" \
+          --candidate "${{ inputs.candidate-path }}" \
+          --wasm "${{ inputs.wasm }}" \
+          --contract-id "${{ inputs.contract-id }}" \
+          --admin-id "${{ inputs.admin-id }}" \
+          --attester "${{ inputs.attester }}" \
+          --registry "${{ inputs.registry }}" \
+          --network "${{ inputs.network }}" \
+          --out receipt.json
+        CODE=$?
+        set -e
+        if [ ! -s receipt.json ]; then
+          echo "Proofgate: guard attest produced no receipt (exit $CODE)" >&2
+          exit "$CODE"
+        fi
+        {
+          echo "receipt=receipt.json"
+          echo "exit-code=$CODE"
+        } >> "$GITHUB_OUTPUT"
 
     - name: Upload report as artifact
+      if: ${{ always() && steps.scan.outputs.report != '' }}
       uses: actions/upload-artifact@v4
       with:
-        name: proofgate-report
+        name: ${{ inputs.artifact-name }}
         path: report.json
         retention-days: 30
 
     - name: Upload receipt as artifact
-      if: ${{ inputs.wasm != '' && inputs.contract-id != '' }}
+      if: ${{ always() && steps.attest.outputs.receipt != '' }}
       uses: actions/upload-artifact@v4
       with:
-        name: proofgate-receipt
+        name: ${{ inputs.artifact-name }}-receipt
         path: receipt.json
         retention-days: 30
+
+    - name: Enforce scan verdict
+      if: ${{ steps.scan.outputs.exit-code != '0' }}
+      shell: bash
+      run: |
+        echo "::error title=Proofgate::Upgrade hazards detected (verdict=${{ steps.scan.outputs.verdict }}, exit=${{ steps.scan.outputs.exit-code }}). See the uploaded report artifact."
+        exit 1

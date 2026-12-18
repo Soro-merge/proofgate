@@ -70,3 +70,89 @@ jobs:
           fi
           echo "PASS: remediated contract correctly detected as safe"
         shell: bash
+
+  composite-action-pass:
+    name: Composite Action (expected pass)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build guard CLI
+        run: cargo build --release -p guard
+      - name: Run composite action on remediated pair
+        id: gate
+        uses: ./.github/actions/proofgate
+        with:
+          path: fixtures/remediated/baseline
+          candidate-path: fixtures/remediated/candidate
+          binary: target/release/guard
+          artifact-name: proofgate-composite-pass
+      - name: Assert outputs match the real report
+        run: |
+          test "${{ steps.gate.outputs.verdict }}" = "pass"
+          test "${{ steps.gate.outputs.exit-code }}" = "0"
+          test -s report.json
+          test "$(jq -r .verdict report.json)" = "pass"
+          test "$(jq -r .report_digest report.json)" = "${{ steps.gate.outputs.report-digest }}"
+          echo "Composite action passed and exposed consistent outputs"
+        shell: bash
+
+  composite-action-fail:
+    name: Composite Action (expected fail)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build guard CLI
+        run: cargo build --release -p guard
+      - name: Run composite action on vulnerable pair
+        id: gate
+        continue-on-error: true
+        uses: ./.github/actions/proofgate
+        with:
+          path: fixtures/vulnerable/baseline
+          candidate-path: fixtures/vulnerable/candidate
+          binary: target/release/guard
+          artifact-name: proofgate-composite-fail
+      - name: Assert the action failed with findings and still produced outputs
+        run: |
+          test "${{ steps.gate.outcome }}" = "failure"
+          test "${{ steps.gate.outputs.verdict }}" = "fail"
+          test "${{ steps.gate.outputs.exit-code }}" = "1"
+          test -s report.json
+          test "$(jq -r .verdict report.json)" = "fail"
+          test "$(jq '.findings | length' report.json)" -ge 1
+          echo "Composite action blocked the vulnerable upgrade and produced its report"
+        shell: bash
+
+  composite-action-attest:
+    name: Composite Action (offline attestation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build guard CLI
+        run: cargo build --release -p guard
+      - name: Run composite action with attestation inputs
+        id: gate
+        uses: ./.github/actions/proofgate
+        with:
+          path: fixtures/remediated/baseline
+          candidate-path: fixtures/remediated/candidate
+          binary: target/release/guard
+          wasm: contracts/prebuilt/candidate.wasm
+          contract-id: CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F
+          admin-id: GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5
+          attester: ci-offline
+          registry: CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX
+          artifact-name: proofgate-composite-attest
+      - name: Assert receipt output and binding fields
+        run: |
+          test "${{ steps.gate.outputs.verdict }}" = "pass"
+          test "${{ steps.gate.outputs.receipt-path }}" = "receipt.json"
+          test -s receipt.json
+          test "$(jq -r .verdict receipt.json)" = "pass"
+          test "$(jq -r .wasm_hash receipt.json)" = "69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51"
+          test "$(jq -r .report_digest receipt.json)" = "${{ steps.gate.outputs.report-digest }}"
+          echo "Composite action produced a bound attestation receipt"
+        shell: bash

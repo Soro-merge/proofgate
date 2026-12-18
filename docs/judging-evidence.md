@@ -14,7 +14,8 @@ Network: Stellar testnet
 | Claim | Evidence |
 | --- | --- |
 | One-command demo runs | `bash scripts/demo.sh` (offline replay) or `powershell -File scripts/demo.ps1` |
-| Demo works without Rust toolchain | Prebuilt `bin/guard.exe` used by demo; `cargo run` is fallback only |
+| Demo works without Rust toolchain | **PARTIAL:** demo uses `bin/guard` when present, but `bin/` is gitignored, so a clean clone falls back to `cargo run -p guard` (requires Rust) until a release binary is downloaded |
+| Third-party scans | `docs/field-reports/real-scans.md`: SDF upgradeable example PASS, OpenZeppelin lazy-v1 PASS, OpenZeppelin lazy-v1→lazy-v2 one medium finding (`set_score` signature break) |
 | Vulnerable contract detected | `guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate` → exit 1, 6 findings |
 | Remediated contract passes | `guard scan --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate` → exit 0, 0 findings |
 | Deterministic report digest | `guard scan ... --format json` → `report_digest` stable across runs (golden test in `crates/guard/src/report.rs`) |
@@ -26,7 +27,7 @@ Network: Stellar testnet
 | Self-attestation rejected | `guard attest` with admin as attester → `UnreachableCodeReached` |
 | Non-allowlisted attester rejected | `guard attest` with outsider key → `UnreachableCodeReached` |
 | CI green | `.github/workflows/ci.yml` runs fmt, clippy, tests, contract builds, offline demo |
-| Unit tests pass | 16 tests: `cargo test --workspace` |
+| Unit tests pass | 17 tests: `cargo test --workspace` |
 | Clippy clean | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Fmt clean | `cargo fmt --all -- --check` |
 
@@ -42,7 +43,7 @@ Network: Stellar testnet
 | Review delay enforced on-chain | `upgrade_allowed()` returns `quorum_ledger`; guarded contract checks `env.ledger().sequence() >= quorum_ledger + delay` (line 77-82) |
 | Verification recomputes, not just reads | `guard verify` re-runs scan + wasm hash, compares every field (see `crates/guard/src/chain.rs:70-110`) |
 | Not a Scout/OpenZeppelin reskin | Scout only warns in source; OZ provides mechanism only; Proofgate = runtime enforcement + deployed-vs-candidate diff + recomputable proof |
-| Differentiator benchmark | `scripts/differentiate.sh` (to be run) prints: Scout → source warnings, upgrade succeeds; Proofgate → blocked, then succeeds after quorum+delay |
+| Differentiator evidence | `scripts/reproduce-blocked-upgrade.sh` shows Proofgate's guarded upgrade refused in simulation without quorum; `docs/evidence/testnet.md` shows it succeeding only after 3 real attestations + delay. No separate benchmark script exists |
 
 ---
 
@@ -53,8 +54,8 @@ Network: Stellar testnet
 | Real upgrade workflow problem | Every Soroban team uses `admin.require_auth()` or multisig+timelock for upgrades; nothing independent verifies the artifact |
 | Named user population | OpenZeppelin `Upgradeable` users, `stellar-contract-utils` users, Scout users — all upgrade manually today |
 | Distribution via GitHub Action | `.github/actions/proofgate/action.yml` + demo workflow `.github/workflows/proofgate-demo.yml` with expected-fail/expected-pass |
-| Published installables | **NOT DONE:** no Marketplace listing or release binaries yet. Composite action source exists; a release workflow is present but has not run |
-| Field reports on real contracts | `docs/field-reports/real-scans.md`: SDF upgrade example and OpenZeppelin lazy-v1 scans, both PASS, plus vulnerable control with findings |
+| Published installables | **PARTIAL:** release workflow exists and will publish binaries on tag push; Marketplace listing not created; composite action now exercised in `Proofgate Demo` workflow |
+| Field reports on real contracts | `docs/field-reports/real-scans.md`: SDF upgrade example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (1 real medium signature-break finding), plus vulnerable control with 6 findings |
 | Adoption path | Team adds action to CI; guarded contract deployed once; every upgrade attempt goes through Proofgate |
 
 ---
@@ -69,8 +70,8 @@ Network: Stellar testnet
 | Determinism enforced | `report.rs` sorts findings, strips paths/timestamps, golden digest test |
 | No secrets in CI/repo | Disposable testnet keys only; `.gitignore` excludes `*.pem`, `*.key`, `out/`, `bin/` |
 | Honest scope | README "What it does not do" section; no ZK, no hosted service, no storage-from-wasm |
-| `deny(missing_docs)` on public API | (to be added in `crates/guard/src/lib.rs`) |
-| `EXTENDING.md` with worked example | (to be added in `docs/EXTENDING.md`) |
+| `deny(missing_docs)` on the CLI crate | `#![deny(missing_docs)]` at `crates/guard/src/main.rs:1`; contracts documented |
+| `EXTENDING.md` with worked example | `docs/EXTENDING.md` covers adding a rule, fixture and test |
 | Honest limitations in one line | README: "Out of scope: recovering storage layouts from wasm, ZK proofs, hosted service, web dashboard" |
 
 ---
@@ -110,6 +111,6 @@ All transaction hashes and contract IDs in `docs/evidence/testnet.md` and `deplo
 - [x] Runs on Stellar testnet with contract IDs: registry `CBEQFVNL5...`, guarded `CDUQ4WEW...`
 - [x] Transaction hashes for deploy, attestations, upgrade
 - [x] README "How to run" with one command: `bash scripts/demo.sh`
-- [ ] Demo video (90 sec, to be recorded)
-- [ ] Tag `v1.0.0-hackathon` pushed
-- [ ] DoraHacks submission submitted before Dec 28 12:00 UTC
+- [ ] Live demo video recorded (90 sec, narrated screen capture)
+- [ ] Tag `v1.0.0-hackathon` pushed and release verified
+- [ ] Submitted on DoraHacks before Dec 28 12:00 UTC

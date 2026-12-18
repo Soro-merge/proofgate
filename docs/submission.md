@@ -75,8 +75,10 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 - Repository: https://github.com/Soro-merge/proofgate
 - Documentation: https://github.com/Soro-merge/proofgate/tree/main/docs
 - CONTRIBUTING: https://github.com/Soro-merge/proofgate/blob/main/CONTRIBUTING.md
-- Drips Wave application for Soro-merge/soroban-mergeguard: pending review (not an approval)
-- Live demo video: NOT YET RECORDED (90 seconds planned)
+- Demo clip rendered from the real clean-clone terminal log:
+  [`docs/media/proofgate-demo.mp4`](https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo.mp4)
+  (and `proofgate-demo.gif`); this is a real-output clip, not a narrated screen recording.
+- Live demo video: NOT YET RECORDED
 
 ---
 
@@ -134,6 +136,6 @@ Target: **2026-12-28 12:00 UTC** (32-hour buffer before hard deadline 2026-12-29
 
 ## Contact
 
-Builder: Soro-merge (Drips Wave application approved)
+Builder: Soro-merge
 Email: [via GitHub profile]
 Telegram: [Soro-merge team]
