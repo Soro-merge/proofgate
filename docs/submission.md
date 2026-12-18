@@ -79,6 +79,8 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
   [`docs/media/proofgate-demo.mp4`](https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo.mp4)
   (and `proofgate-demo.gif`); this is a real-output clip, not a narrated screen recording.
 - Live demo video: NOT YET RECORDED
+- Feature guide: https://github.com/Soro-merge/proofgate/blob/main/docs/FEATURE-GUIDE.md
+- Guided tour: https://github.com/Soro-merge/proofgate/blob/main/docs/tour/onboarding.md
 
 ---
 

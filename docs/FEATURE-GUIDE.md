@@ -1,0 +1,107 @@
+# Proofgate — Feature Guide
+
+Verified against the shipped code, the `v1.0.0-hackathon` release, live testnet
+evidence and GitHub Actions runs on 2026-12-18. If a feature is limited or not
+verified, it is marked here instead of being implied.
+
+## 1. On-chain policy contracts
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| Attestation registry | Stores passing attestations per `(contract_id, wasm_hash, admin_id)`. Counts only distinct allowlisted attesters; 2-of-3 quorum required to pass. | Deployed on testnet at `CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX`. Inspect with `stellar contract invoke --id CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --source-account <identity> --network testnet -- passing_count --contract_id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --wasm_hash 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 --admin_id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5`. |
+| Immutable allowlist | The registry constructor pins exactly three attester addresses. There is no admin setter and no rotation function. | Inspect constructor arguments in `contracts/registry/src/lib.rs`; instantiate your own registry with three keys you choose. |
+| Self-attestation rejected | `attest()` asserts `attester != admin_id`, so the contract's own admin cannot satisfy a quorum for itself. | Attempting attestation with the admin key fails in simulation (`UnreachableCodeReached`); see `docs/evidence/testnet.md`. |
+| Non-allowlisted attester rejected | Only the three pinned keys can attest. | Attempting attestation with any other key fails in simulation. |
+| Review delay enforced | Registry returns the ledger where the quorum formed; the guarded contract refuses `upgrade()` until `current_ledger >= quorum_ledger + delay`. | `guarded.delay_ledgers()` currently returns `1` (spike setting). To use a longer window, deploy the guarded contract with a larger `delay_ledgers` constructor argument. |
+| Guarded upgrade gate | `upgrade()` requires admin auth, asks the registry `upgrade_allowed()`, and only then calls `update_current_contract`. | Deployed on testnet at `CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F` (now version `2`). |
+| Candidate v2 artifact | Second contract wasm used for the blocked/allowed upgrade demonstration; its hash is the attested artifact. | Wasm is committed at `contracts/prebuilt/candidate.wasm`; SHA-256 `69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51`. |
+
+Limits: allowlist rotation is not implemented; the spike delay is 1 ledger. Both
+are documented limitations, not hidden features.
+
+## 2. `guard` command-line tool
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| `guard scan` | Diffs baseline vs candidate Soroban source and reports upgrade hazards. Optional `--baseline`: without it only candidate-only checks (unprotected upgrade) run; all diff rules are skipped. `--out <file>` also writes JSON; `--format text|json` selects stdout format (default `text`). | `guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate` → exit `1`, 6 findings. `guard scan --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate` → exit `0`, 0 findings. |
+| Rule `upgrade-unprotected` (high) | Flags `update_current_contract` in a function with no `require_auth` in its body. | Shown in the vulnerable fixture at `src/lib.rs:24`. |
+| Rule `auth-removed` (high) | Flags an entry point that required auth in the baseline and no longer does. | Shows `upgrade` and `pay` in the vulnerable fixture. |
+| Rule `storage-key-drift` (high) | Flags `DataKey` enum variants removed, reordered or inserted mid-list. | Shows `[Admin, Registry, Delay]` → `[Registry, Admin, Delay]` in the vulnerable fixture. |
+| Rule `entrypoint-removed` (medium) | Flags a public entry point deleted from the candidate. `__constructor` is ignored because constructors are not run during upgrades. | Shows `balance` removed in the vulnerable fixture. |
+| Rule `entrypoint-signature-changed` (medium) | Flags an entry point whose parameter count changed. | Shows `pay` (3 → 2 params) in the fixture and OpenZeppelin `set_score` (3 → 4 params) in the real scan. |
+| Rule `enum-variant-drift` (medium) | Flags non-`DataKey` enums whose variants change incompatibly. Appending variants at the end is allowed. | Covered by unit tests. |
+| Deterministic report digest | Findings are sorted; paths/timestamps are excluded; the digest is stable across repeated runs. | `guard scan ... --format json`; compare `.report_digest` in two runs. |
+| Exit codes | `0` pass/verified, `1` findings or mismatch, `2` usage/IO/parse error. | Script against them; CI demo asserts exit codes. |
+| `guard attest` | Scans source, hashes the wasm, writes a receipt JSON (`wasm_hash`, `report_digest`, `verdict`, severity counts, `tool_version`, invocation command). Offline by default. | `guard attest --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm --contract-id <C...> --admin-id <G...> --attester <alias> --registry <C...> --out out/receipt.json`. |
+| Live broadcast | `--broadcast` resolves the attester alias through the Stellar CLI (`stellar keys address`) and invokes `attest` on the registry. | Add `--broadcast`. Requires Stellar CLI on PATH and a configured identity. One real broadcast is recorded: tx `1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e`. |
+| `guard verify` | Recomputes scan digest, wasm SHA-256, verdict, severity counts and tool version from current source + wasm and compares every field to the receipt. Fails on any mismatch. | `guard verify --receipt out/receipt.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm` → `VERIFIED...`, exit `0`; tampered digest gives `MISMATCH report_digest`, exit `1`. |
+| Malformed input handling | Parser errors return `guard: error: ...`, exit `2`, no panic. | Reproduced in `docs/verification/sabotage-windows.md`. |
+
+Limits: scanning is source-level only; storage layouts are not recovered from wasm.
+Doc-comment code examples containing `fn` text can confuse the lightweight parser
+(OpenZeppelin `packages/contract-utils/src/upgradeable/mod.rs` fails with a controlled
+parse error; see `docs/field-reports/real-scans.md`).
+
+## 3. One-command demo
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| Offline replay demo | Runs six stages locally: vulnerable scan (fail), remediated scan (pass), receipt, recompute verification, tampered-receipt rejection, testnet evidence printout. Uses `bin/guard` / `bin/guard.exe` if present, otherwise falls back to `cargo run -p guard` (requires Rust). | `bash scripts/demo.sh` or `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1`. |
+| Real-output clip | MP4 and GIF rendered from the actual Windows clean-clone terminal log (9 frames, not a narrated screen recording). | Open `docs/media/proofgate-demo.mp4` or `.gif`; regenerate with `python scripts/render-demo-media.py`. |
+| Live demo mode | Runs the offline stages, then broadcasts a fresh attestation from the `guard-attester3` identity. | `bash scripts/demo.sh --live` (or `demo.ps1 -Live`). Requires Stellar CLI and that local identity; otherwise exits `2` with a clear message. |
+| Blocked-upgrade reproducer | Calls guarded `upgrade` with an unattested wasm hash and confirms the simulation rejects it; read-only, nothing is submitted. | `bash scripts/reproduce-blocked-upgrade.sh` or `powershell -ExecutionPolicy Bypass -File scripts/reproduce-blocked-upgrade.ps1`. Requires Stellar CLI and a funded `guard-admin` testnet identity for the `--source-account` lookup; expected exit wrapper `0` with "RESULT: upgrade rejected as expected". |
+
+## 4. GitHub composite action (`.github/actions/proofgate`)
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| Scan with downloaded binary | If `binary` is empty, downloads `guard-linux-x86_64` and its `.sha256` from the `version` release (default `latest`), verifies the checksum with `sha256sum -c`, and runs the scan. Linux only for the download path. | `uses: Soro-merge/proofgate/.github/actions/proofgate@v1.0.0-hackathon` with `path` and `candidate-path`. |
+| Scan with local binary | If `binary` is supplied, copies it to `./guard` and runs it; no download. | Set `binary: target/release/guard` (or another executable path). |
+| Outputs | `verdict`, `report-path`, `report-digest`, `exit-code`, `receipt-path`. Always writes `report.json` and uploads it as an artifact named by `artifact-name` (default `proofgate-report`, 30-day retention) when a report exists. | Read `${{ steps.<id>.outputs.verdict }}` and `exit-code` in later steps. |
+| Finding annotations | Emits GitHub workflow annotations: high → `::error`, medium → `::warning`, low → `::notice` with file and line. | Visible in the Actions run annotations panel (verified in `Proofgate Demo` #6). |
+| Gate enforcement | After annotations and artifact upload, a failing verdict fails the action with an explicit error. | Use as a required CI step; it exits `1` on findings. |
+| Optional attestation inputs | When `wasm`, `contract-id`, `admin-id`, `attester`, and `registry` are all provided, builds an offline receipt, exposes `receipt-path`, and uploads `<artifact-name>-receipt` (30-day retention). `network` defaults to `testnet`. | Provide all five inputs; `broadcast` is not performed by the action (offline receipt only). |
+| Verified runs | Tested on Ubuntu in `Proofgate Demo`: pass path, fail path with `continue-on-error`, offline attestation with receipt binding, and no-binary download path. | See `docs/verification/ci-and-release.md`. |
+
+Limits: the action shell steps use bash and `jq` (present on GitHub-hosted Ubuntu
+runners); Windows/macOS runners are not supported by the action wrapper. The action
+does not broadcast on-chain.
+
+## 5. CI, release and verification workflow
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| `ci` workflow | On push/PR: `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`, installs pinned Stellar CLI 30.1.0 (prebuilt binary with SHA-256 check), builds all three contracts, builds CLI, runs `demo.sh` with prebuilt binary and again with the clean `cargo run` fallback. | `.github/workflows/ci.yml`; green run `50338149713` on `c7a1670`. |
+| `Proofgate Demo` workflow | Expected-fail and expected-pass consumer checks plus four composite-action jobs (local pass, local fail, offline attestation, downloaded release binary). | `.github/workflows/proofgate-demo.yml`; green run `50338149747`. |
+| `release` workflow | On `v*` tags: builds Linux x86_64, macOS Intel (`macos-15-intel`), macOS Apple Silicon (`macos-15`), Windows x86_64 CLI binaries plus checksum files, and packages prebuilt wasms + `SHA256SUMS.txt` onto the GitHub release. | Push a `v*` tag. `v1.0.0-hackathon` run `50338435526` succeeded. |
+| Release assets | 12 downloadable assets on `v1.0.0-hackathon`: four CLI binaries, four `.sha256` files, three wasms, `SHA256SUMS.txt`. | https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon |
+| Unit/integration tests | 17 tests total: 12 CLI (`scan` rules, digests, receipt/verify) + 2 guarded contract + 3 registry contract tests. | `cargo test --workspace`. |
+| Static demo report page | Read-only page that fetches `report.json` and `receipt.json` from its own directory and renders verdict, findings table, digest, wasm hash, contract IDs and verification hint. No buttons, no posting, no backend. | `<repo>/docs/demo`: run `python -m http.server 8000` and open `http://localhost:8000/` (browsers block `fetch` from `file://`, so double-clicking shows the load-error message). |
+
+## 6. Evidence and documentation
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| Live testnet evidence | Real contract IDs, deploy/attestation/upgrade tx hashes, blocked/forged simulation failures, re-run commands. | `docs/evidence/testnet.md`, `deployments/testnet.json`. |
+| Real field scans | Verbatim outputs for SDF upgradeable example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (one real medium finding), and our vulnerable control (6 findings). | `docs/field-reports/real-scans.md`, `oz-lazy-v1-to-v2.json`. |
+| Verification logs | Windows clean-clone demo, Git Bash demo, sabotage/malformed checks, CI/release evidence. | `docs/verification/`. |
+| Contributor docs | Build/test rules, evidence rules and a worked example for adding a scanner rule. | `CONTRIBUTING.md`, `docs/EXTENDING.md`. |
+| Judging evidence map | Maps every claim to a command/file/URL and marks partial items honestly. | `docs/judging-evidence.md`. |
+| Submission draft | Pre-filled DoraHacks text with verified tag/repo links and unchecked items. | `docs/submission.md`. |
+| Guided tour | Numbered click-by-click/command-by-command walkthrough with expected output. | `docs/tour/onboarding.md`. |
+
+## 7. Defaults, limits and things that do not exist
+
+- Defaults: scan format `text`; attest output `out/receipt.json`, network `testnet`;
+  action artifact `proofgate-report` (plus `-receipt`), version `latest`.
+- Disabled/conditional: composite attestation steps are skipped unless all five
+  attestation inputs are supplied; `--live` demo exits early without Stellar CLI;
+  macOS/Windows runners are not supported by the composite action.
+- Not implemented: allowlist rotation, production-length review delay presets,
+  wasm storage-layout recovery, ZK proofs, hosted service, web dashboard, GitHub
+  Marketplace listing, on-chain broadcast from the GitHub Action.
+- Not verified by execution on this machine: macOS binaries were built on native
+  runner labels and their Mach-O CPU types were checked (`x86_64` vs `arm64`), but
+  the binaries were not executed on macOS hardware here.
+- Pending external action: DoraHacks login/submission (login is not available in
+  this environment) and a narrated 90-second screen recording.

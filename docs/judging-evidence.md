@@ -54,7 +54,7 @@ Network: Stellar testnet
 | Real upgrade workflow problem | Every Soroban team uses `admin.require_auth()` or multisig+timelock for upgrades; nothing independent verifies the artifact |
 | Named user population | OpenZeppelin `Upgradeable` users, `stellar-contract-utils` users, Scout users — all upgrade manually today |
 | Distribution via GitHub Action | `.github/actions/proofgate/action.yml` + demo workflow `.github/workflows/proofgate-demo.yml` with expected-fail/expected-pass |
-| Published installables | **PARTIAL:** `v1.0.0-hackathon` release published with Linux, macOS arm64, Windows binaries, checksums and prebuilt wasms (macOS x86_64 pending); Marketplace listing not created; composite action exercises local and downloaded binaries in CI |
+| Published installables | `v1.0.0-hackathon` release run `50338435526` succeeded: all 4 CLI binaries + checksums + prebuilt wasms verified (`docs/verification/ci-and-release.md`); composite action tested with local and downloaded binaries; Marketplace listing not created (not required for this claim) |
 | Field reports on real contracts | `docs/field-reports/real-scans.md`: SDF upgrade example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (1 real medium signature-break finding), plus vulnerable control with 6 findings |
 | Adoption path | Team adds action to CI; guarded contract deployed once; every upgrade attempt goes through Proofgate |
 
