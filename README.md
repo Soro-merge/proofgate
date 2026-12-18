@@ -29,10 +29,12 @@ Windows PowerShell:
 powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
 ```
 
-The demo needs **no Rust toolchain** if a prebuilt `guard` binary is in `bin/`. Release binaries will be
-attached to the `v1.0.0-hackathon` GitHub release once the release workflow has run; until then, a clean
-clone falls back to `cargo run -p guard`, which **does require Rust**. A clip rendered from the actual
-clean-clone terminal log is at [`docs/media/proofgate-demo.mp4`](docs/media/proofgate-demo.mp4) and
+The demo needs **no Rust toolchain** when a prebuilt `guard` binary is in `bin/`: download the asset for
+your OS from the [`v1.0.0-hackathon` release](https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon),
+put it in `bin/` (`guard` on Linux/macOS, `guard.exe` on Windows), and run the demo command. Each asset has
+a `.sha256` checksum file next to it on the release page. Without a binary, a clean clone falls back to
+`cargo run -p guard`, which **does require Rust**. A clip rendered from the actual clean-clone terminal log
+is at [`docs/media/proofgate-demo.mp4`](docs/media/proofgate-demo.mp4) and
 [`docs/media/proofgate-demo.gif`](docs/media/proofgate-demo.gif). The demo prints:
 
 1. the vulnerable contract pair failing with six named findings (rule id, file:line, why);

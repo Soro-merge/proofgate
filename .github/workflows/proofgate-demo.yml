@@ -156,3 +156,24 @@ jobs:
           test "$(jq -r .report_digest receipt.json)" = "${{ steps.gate.outputs.report-digest }}"
           echo "Composite action produced a bound attestation receipt"
         shell: bash
+
+  composite-action-release-binary:
+    name: Composite Action (download release binary)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run composite action with no local binary (downloads v1.0.0-hackathon asset)
+        id: gate
+        uses: ./.github/actions/proofgate
+        with:
+          path: fixtures/remediated/baseline
+          candidate-path: fixtures/remediated/candidate
+          artifact-name: proofgate-composite-release-binary
+      - name: Assert downloaded binary ran and passed
+        run: |
+          test "${{ steps.gate.outputs.verdict }}" = "pass"
+          test "${{ steps.gate.outputs.exit-code }}" = "0"
+          test -s report.json
+          test "$(jq -r .verdict report.json)" = "pass"
+          echo "Composite action downloaded a verified Linux release binary and passed"
+        shell: bash

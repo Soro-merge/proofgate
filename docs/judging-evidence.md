@@ -4,7 +4,7 @@ This file maps every claimed score point to a verifiable command, file, or publi
 Judges: clone the repo, run the commands, open the links. Anything not verifiable = not done.
 
 Repo: https://github.com/Soro-merge/proofgate
-Tag: v1.0.0-hackathon (to be created)
+Tag: [`v1.0.0-hackathon`](https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon)
 Network: Stellar testnet
 
 ---
@@ -54,7 +54,7 @@ Network: Stellar testnet
 | Real upgrade workflow problem | Every Soroban team uses `admin.require_auth()` or multisig+timelock for upgrades; nothing independent verifies the artifact |
 | Named user population | OpenZeppelin `Upgradeable` users, `stellar-contract-utils` users, Scout users — all upgrade manually today |
 | Distribution via GitHub Action | `.github/actions/proofgate/action.yml` + demo workflow `.github/workflows/proofgate-demo.yml` with expected-fail/expected-pass |
-| Published installables | **PARTIAL:** release workflow exists and will publish binaries on tag push; Marketplace listing not created; composite action now exercised in `Proofgate Demo` workflow |
+| Published installables | **PARTIAL:** `v1.0.0-hackathon` release published with Linux, macOS arm64, Windows binaries, checksums and prebuilt wasms (macOS x86_64 pending); Marketplace listing not created; composite action exercises local and downloaded binaries in CI |
 | Field reports on real contracts | `docs/field-reports/real-scans.md`: SDF upgrade example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (1 real medium signature-break finding), plus vulnerable control with 6 findings |
 | Adoption path | Team adds action to CI; guarded contract deployed once; every upgrade attempt goes through Proofgate |
 
@@ -81,7 +81,7 @@ Network: Stellar testnet
 | Artifact | Evidence |
 | --- | --- |
 | Initial product commit | `7b23de9`; no product repository was imported, so there is no `foundation-baseline` tag |
-| Compare link | To be created from the initial product commit to the final tag once the tag exists |
+| Compare link | https://github.com/Soro-merge/proofgate/compare/7b23de9...v1.0.0-hackathon (initial product commit to release tag) |
 | Per-module commit log | `git log --since=2026-12-14 -- contracts/guarded/src/lib.rs` etc. |
 | Contract deploy timestamps | `deployments/testnet.json` with UTC timestamps |
 | Transaction hashes | All tx hashes in `docs/evidence/testnet.md` and `deployments/testnet.json` |
@@ -112,5 +112,5 @@ All transaction hashes and contract IDs in `docs/evidence/testnet.md` and `deplo
 - [x] Transaction hashes for deploy, attestations, upgrade
 - [x] README "How to run" with one command: `bash scripts/demo.sh`
 - [ ] Live demo video recorded (90 sec, narrated screen capture)
-- [ ] Tag `v1.0.0-hackathon` pushed and release verified
+- [x] Tag `v1.0.0-hackathon` pushed: https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon
 - [ ] Submitted on DoraHacks before Dec 28 12:00 UTC

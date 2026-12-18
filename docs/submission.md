@@ -8,7 +8,7 @@ application. Unchecked items at the bottom remain incomplete and must not be pre
 ## Repository
 
 **URL:** https://github.com/Soro-merge/proofgate
-**Tag:** `v1.0.0-hackathon` (to be pushed before submission)
+**Tag:** [`v1.0.0-hackathon`](https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon)
 **Network:** Stellar testnet
 **License:** MIT (in repo)
 
@@ -123,7 +123,7 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 - [x] Transaction hashes provided for all on-chain events
 - [x] README "How to run" with one command: `bash scripts/demo.sh`
 - [ ] Demo video recorded (90 sec)
-- [ ] Tag `v1.0.0-hackathon` pushed and release verified
+- [x] Tag `v1.0.0-hackathon` pushed and release published: https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon
 - [ ] Submission before 2026-12-28 12:00 UTC
 
 ---
