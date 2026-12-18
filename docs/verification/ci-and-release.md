@@ -47,3 +47,13 @@ checksum comparison strips the marker.
 
 Not verified: executing the macOS binaries on macOS hardware (build jobs succeeded
 on native Intel/arm64 runners and headers were inspected, but this machine is Windows).
+
+## Final logged-out clean clone with release binary
+
+After the docs commit `403f3b7`, a fresh `git clone --depth 1` was made to
+`%TEMP%\opencode\proofgate-final`. The Windows release asset
+`guard-windows-x86_64.exe` was downloaded into `bin\guard.exe`, its SHA-256 was
+verified (`2901f7ced53e9a62cfa9f081334ec9a7746dcb73cd1ea48b756915cd97adad0d`), and
+`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\demo.ps1` ran all six
+stages using `bin/guard.exe` (no `cargo run` fallback) and printed `DEMO COMPLETE`.
+Full output: `final-release-check-windows.log` in this directory.
