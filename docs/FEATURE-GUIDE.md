@@ -12,12 +12,14 @@ verified, it is marked here instead of being implied.
 | Immutable allowlist | The registry constructor pins exactly three attester addresses. There is no admin setter and no rotation function. | Inspect constructor arguments in `contracts/registry/src/lib.rs`; instantiate your own registry with three keys you choose. |
 | Self-attestation rejected | `attest()` asserts `attester != admin_id`, so the contract's own admin cannot satisfy a quorum for itself. | Attempting attestation with the admin key fails in simulation (`UnreachableCodeReached`); see `docs/evidence/testnet.md`. |
 | Non-allowlisted attester rejected | Only the three pinned keys can attest. | Attempting attestation with any other key fails in simulation. |
-| Review delay enforced | Registry returns the ledger where the quorum formed; the guarded contract refuses `upgrade()` until `current_ledger >= quorum_ledger + delay`. | `guarded.delay_ledgers()` currently returns `1` (spike setting). To use a longer window, deploy the guarded contract with a larger `delay_ledgers` constructor argument. |
+| Review delay enforced | Registry returns the ledger where the quorum formed; the guarded contract refuses `upgrade()` until `current_ledger >= quorum_ledger + delay`. | Spike deployment returns `1`. Production preset (`deployments/presets/production.json`) sets `17280` ledgers (~24h); a live testnet proof with `60` ledgers showed upgrade refused before, accepted after: `docs/verification/e3-testnet-delay-proof.md`, deployment `CALBINRGMOEVMCULS375X7UUD5MLYG44SPH5CWR7ZX7OVHJEW262QIQW` (`delay_ledgers()` = `60`, now version `2`). |
+| Deployment presets | Constructor-input presets for new deployments (no code change needed to change the review window). | `deployments/presets/production.json` (mainnet configuration, not deployed) and `deployments/presets/README.md`; live testnet record `deployments/testnet-delay-proof.json`. |
 | Guarded upgrade gate | `upgrade()` requires admin auth, asks the registry `upgrade_allowed()`, and only then calls `update_current_contract`. | Deployed on testnet at `CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F` (now version `2`). |
 | Candidate v2 artifact | Second contract wasm used for the blocked/allowed upgrade demonstration; its hash is the attested artifact. | Wasm is committed at `contracts/prebuilt/candidate.wasm`; SHA-256 `69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51`. |
 
-Limits: allowlist rotation is not implemented; the spike delay is 1 ledger. Both
-are documented limitations, not hidden features.
+Limits: allowlist rotation is not implemented; the submitted spike deployment keeps its
+1-ledger delay (a production preset and a live 60-ledger testnet proof exist — see section 1).
+Both are documented limitations, not hidden features.
 
 ## 2. `guard` command-line tool
 
@@ -101,9 +103,10 @@ does not broadcast on-chain.
 - Disabled/conditional: composite attestation steps are skipped unless all five
   attestation inputs are supplied; `--live` demo exits early without Stellar CLI;
   macOS/Windows runners are not supported by the composite action.
-- Not implemented: allowlist rotation, production-length review delay presets,
-  wasm storage-layout recovery, ZK proofs, hosted service, web dashboard, GitHub
-  Marketplace listing, on-chain broadcast from the GitHub Action.
+- Not implemented: allowlist rotation, wasm storage-layout recovery, ZK proofs, hosted
+  service, web dashboard, GitHub Marketplace listing, on-chain broadcast from the GitHub
+  Action, a mainnet deployment (the production delay preset is configuration only; the
+  live delay proof ran on testnet).
 - Not verified by execution on this machine: macOS binaries were built on native
   runner labels and their Mach-O CPU types were checked (`x86_64` vs `arm64`), but
   the binaries were not executed on macOS hardware here.

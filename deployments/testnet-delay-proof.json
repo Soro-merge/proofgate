@@ -1,0 +1,85 @@
+{
+  "schema_version": "proofgate-deployment-record/1",
+  "record": "testnet-review-delay-proof",
+  "recorded_utc": "2026-12-19T20:30:00Z",
+  "network": "testnet",
+  "stellar_cli_version": "30.1.0",
+  "purpose": "Post-v1 E3: prove the on-chain review delay on a NEW testnet deployment with a practical (non-1) delay, without altering the submitted v1.0.0-hackathon spike.",
+  "preset_used": {
+    "production_preset": "deployments/presets/production.json (delay_ledgers 17280, configuration only, not deployed)",
+    "testnet_proof_delay_ledgers": 60,
+    "why_60": "Scaled testnet window (~5 minutes at 5s ledger close) so the before/after enforcement could be observed live in one session; the production preset value is 17280 ledgers (~24h)."
+  },
+  "contracts": {
+    "registry": {
+      "wasm_hash": "7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162",
+      "contract_id": "CBKMCGJXHXY4PMY2PCKYZ2DNHUL7QZE5GEW3RKMDH272NE475ODBTAGB",
+      "deploy_tx": "34bf7d5950920a7e9b9b4c6195ab75a283e205dea9482a2a4be52600d2b09f44",
+      "attesters": [
+        "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+        "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+        "GD66LCANUD4H4H73EHDCBKPJQRQV5DWTGUTXRJ6QIKX2DDXQIBUYRQ46"
+      ],
+      "admin": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5"
+    },
+    "guarded_v1": {
+      "wasm_hash": "368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78",
+      "contract_id": "CALBINRGMOEVMCULS375X7UUD5MLYG44SPH5CWR7ZX7OVHJEW262QIQW",
+      "deploy_tx": "bec69197acbfd8521f5fe113411d934b0c0e3ddf91b995f27281f4afb4ae9a73",
+      "delay_ledgers": 60
+    },
+    "candidate_v2": {
+      "wasm_hash": "69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51",
+      "note": "wasm already installed on testnet (same bytes as contracts/prebuilt/candidate.wasm); reused, no new upload tx"
+    }
+  },
+  "attestations": [
+    {
+      "attester": "guard-attester1 (GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV)",
+      "tx_hash": "24bc07855d257e2e3b0b28ae5aa830035e1d10a3a366b0e3db1e787e7860aab0",
+      "passing_count_returned": 1,
+      "receipt": "out/e3-attest-1.json (gitignored; contents reproduced in docs/verification/e3-testnet-delay-proof.md)"
+    },
+    {
+      "attester": "guard-attester2 (GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7)",
+      "tx_hash": "3636e1457fafea3630918dc54d6036554c31a6369c3c91bac13e6ea127aea4a8",
+      "passing_count_returned": 2,
+      "receipt": "out/e3-attest-2.json"
+    }
+  ],
+  "delay_enforcement": {
+    "upgrade_allowed_result": "[true, 6337305]",
+    "quorum_ledger": 6337305,
+    "earliest_upgrade_ledger": 6337365,
+    "before_delay": {
+      "attempted_at_latest_ledger": 6337309,
+      "attempted_at_utc": "2026-12-19T19:56:41Z",
+      "result": "refused in simulation, exit 1, no transaction submitted",
+      "error": "Error(WasmVm, InvalidAction): [VM call trapped: UnreachableCodeReached, upgrade]",
+      "why_this_is_the_delay_check": "upgrade_allowed already returned [true, 6337305] and 6337309 < 6337365, so the quorum assertion passed and only the review-delay assertion could fail"
+    },
+    "after_delay": {
+      "attempted_at_latest_ledger": 6337644,
+      "attempted_at_utc": "2026-12-19T20:24:36Z",
+      "result": "upgrade accepted, exit 0",
+      "tx_hash": "4ab8dd5f308f04f9412b174ed66b54ed4f78d232b503baf9e76f10c3323b13d4"
+    }
+  },
+  "post_upgrade_reads": {
+    "version": 2,
+    "delay_ledgers": 60,
+    "registry": "CBKMCGJXHXY4PMY2PCKYZ2DNHUL7QZE5GEW3RKMDH272NE475ODBTAGB",
+    "registry_passing_count": 2
+  },
+  "quorum_gate_still_enforced": {
+    "attempt": "upgrade --new_wasm_hash 0000...0000 (no attestations for this hash) after the delay had elapsed",
+    "result": "refused in simulation, exit 1, no transaction submitted",
+    "error": "Error(WasmVm, InvalidAction): [VM call trapped: UnreachableCodeReached, upgrade]"
+  },
+  "submitted_spike_untouched": {
+    "v1_registry": "CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX",
+    "v1_guarded": "CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F",
+    "v1_record": "deployments/testnet.json",
+    "note": "New contract instances; the v1 spike contracts and their records were not modified."
+  }
+}

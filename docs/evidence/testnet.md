@@ -62,3 +62,16 @@ attesters `GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV`,
 `GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7`,
 `GD66LCANUD4H4H73EHDCBKPJQRQV5DWTGUTXRJ6QIKX2DDXQIBUYRQ46`.
 Secret keys live only in this machine's Stellar CLI identity store and are never committed.
+
+## Post-v1 E3 addendum (2026-12-19, new deployment — this page's records unchanged)
+
+A separate review-delay proof deployment was added after the v1 submission:
+registry `CBKMCGJXHXY4PMY2PCKYZ2DNHUL7QZE5GEW3RKMDH272NE475ODBTAGB`, guarded
+`CALBINRGMOEVMCULS375X7UUD5MLYG44SPH5CWR7ZX7OVHJEW262QIQW` with
+`delay_ledgers = 60`. The upgrade was refused at ledger `6337309` (quorum met at
+`6337305`, earliest `6337365`) and accepted at ledger `6337644` (tx
+`4ab8dd5f308f04f9412b174ed66b54ed4f78d232b503baf9e76f10c3323b13d4`); version is
+now `2`. Full evidence: `docs/verification/e3-testnet-delay-proof.md`, record
+`deployments/testnet-delay-proof.json`, production preset
+`deployments/presets/production.json` (17280 ledgers ≈24h, configuration only).
+The v1 spike records above are untouched.

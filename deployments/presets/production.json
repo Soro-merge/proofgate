@@ -1,0 +1,45 @@
+{
+  "schema_version": "proofgate-deployment-preset/1",
+  "preset": "production",
+  "network": "mainnet",
+  "status": "configuration only; not deployed to mainnet by this repository",
+  "review_delay": {
+    "ledgers": 17280,
+    "approx_duration": "24 hours at Stellar's 5-second target ledger close (17280 * 5s = 86400s)",
+    "why": "Upgrade review window is anchored to the ledger where the 2-of-3 quorum actually formed (registry.upgrade_allowed). upgrade() reverts until current_ledger >= quorum_ledger + delay_ledgers."
+  },
+  "quorum": {
+    "min_quorum": 2,
+    "attesters": 3,
+    "attester_allowlist": "immutable at registry construction",
+    "admin_excluded": "attester must differ from the guarded contract's admin; self-attestation is rejected on-chain"
+  },
+  "constructor_inputs": {
+    "registry": {
+      "wasm_hash": "7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162",
+      "args": [
+        "admin (Address)",
+        "attester1 (Address)",
+        "attester2 (Address)",
+        "attester3 (Address)"
+      ]
+    },
+    "guarded": {
+      "wasm_hash": "368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78",
+      "args": [
+        "admin (Address)",
+        "registry (Address, the deployed registry contract id)",
+        "delay_ledgers (u32 = 17280)"
+      ]
+    }
+  },
+  "deploy_commands": {
+    "registry": "stellar contract deploy --wasm-hash 7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162 --network mainnet --source-account <admin-identity> -- --admin <ADMIN_ADDRESS> --a1 <ATTESTER1_ADDRESS> --a2 <ATTESTER2_ADDRESS> --a3 <ATTESTER3_ADDRESS>",
+    "guarded": "stellar contract deploy --wasm-hash 368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78 --network mainnet --source-account <admin-identity> -- --admin <ADMIN_ADDRESS> --registry <REGISTRY_CONTRACT_ID> --delay_ledgers 17280"
+  },
+  "wasm_hashes_note": "Hashes identify the prebuilt wasm files in contracts/prebuilt/ at the time this preset was written. Rebuild from a reviewed commit and re-hash before a real mainnet deployment.",
+  "evidence": {
+    "production_preset_scope": "This file defines the production review-delay configuration. It was not deployed to mainnet; the live enforcement proof is a separate new testnet deployment with delay_ledgers=60 so that the before/after window could be observed in real time. See deployments/testnet-delay-proof.json and docs/verification/e3-testnet-delay-proof.md.",
+    "submitted_spike": "The v1.0.0-hackathon testnet spike used delay_ledgers=1 and is left untouched in deployments/testnet.json and docs/evidence/testnet.md."
+  }
+}
