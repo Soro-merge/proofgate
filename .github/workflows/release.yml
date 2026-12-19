@@ -49,6 +49,46 @@ jobs:
         run: cargo build --release -p guard ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
         shell: bash
 
+      - name: Smoke test guard binary (macOS)
+        if: ${{ startsWith(matrix.os, 'macos-') }}
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then
+            GUARD="target/${{ matrix.target }}/release/${{ matrix.binary }}"
+          else
+            GUARD="target/release/${{ matrix.binary }}"
+          fi
+          test -x "$GUARD" || { echo "missing built binary: $GUARD"; exit 1; }
+          "$GUARD" --version
+
+          set +e
+          "$GUARD" scan \
+            --baseline fixtures/remediated/baseline \
+            --candidate fixtures/remediated/candidate \
+            --format json
+          REMEDIATED=$?
+          set -e
+          echo "expected exit code 0 for the remediated fixtures, got $REMEDIATED"
+          if [ "$REMEDIATED" -ne 0 ]; then
+            echo "FAIL: expected exit code 0 for remediated fixtures, got $REMEDIATED"
+            exit 1
+          fi
+
+          set +e
+          "$GUARD" scan \
+            --baseline fixtures/vulnerable/baseline \
+            --candidate fixtures/vulnerable/candidate \
+            --format json
+          VULNERABLE=$?
+          set -e
+          echo "expected exit code 1 for the vulnerable fixtures, got $VULNERABLE"
+          if [ "$VULNERABLE" -ne 1 ]; then
+            echo "FAIL: expected exit code 1 for vulnerable fixtures, got $VULNERABLE"
+            exit 1
+          fi
+
+          echo "PASS: remediated fixtures exited 0 and vulnerable fixtures exited 1"
+
       - name: Package binary and checksum
         shell: bash
         run: |
