@@ -146,9 +146,12 @@ Local verification performed in this audit:
    this machine (`where.exe actionlint` finds nothing). The prior result therefore stands as
    reported, not re-verified here.
 
-**What E2 does NOT prove:** no real GitHub macOS runner has executed the smoke step yet. That
-requires the workflow change to be pushed and a tag release to run. Until then E2 is **PARTIAL**,
-and no macOS execution is claimed anywhere.
+**Real CI confirmation:** the smoke step ran on real GitHub macOS runners as part of the
+`release` workflow run 50485005415 on tag `v1.1.0-hardening` (push `event`). The `CLI (macos-x86_64)`
+and `CLI (macos-aarch64)` jobs both completed **success**; since the smoke step sits between build
+and packaging with `set -e`, its assertions (`--version`, remediated exit 0, vulnerable exit 1)
+passed on both runners before packaging ran. The change is now proven on macOS Intel and Apple
+Silicon, not just simulated locally.
 
 ## Binary provenance note (`bin\guard.exe`)
 
@@ -165,11 +168,26 @@ and no macOS execution is claimed anywhere.
   doc-comment parsing, so this is the expected result; the E1 code paths are proven by the tests
   and the OZ A/B scans above).
 
-## Status after this audit
+## Status after this audit (updated with real CI results)
 
 - **E1: DONE** — fix verified in both directions on the pinned real-world source, 4 regression
   tests, all quality gates green, demo green; the corrected real-scan evidence is in
   `docs/field-reports/real-scans.md`.
-- **E2: PARTIAL** — workflow step in place and locally simulated; YAML parses; actionlint clean
-  per the implementing worker (not re-run here); **pending a real tagged release run on GitHub**
-  to see the smoke step execute on `macos-15-intel` and `macos-15`.
+- **E2: DONE** — macOS smoke step executed on real GitHub runners (both `macos-15-intel` /
+  `CLI (macos-x86_64)` and `macos-15` / `CLI (macos-aarch64)` jobs) in release workflow run
+  **50485005415**; binary `--version`, remediated scan exit 0, vulnerable scan exit 1 all passed.
+  No further verification needed.
+
+## CI run IDs for this hardening release
+
+| Workflow | Run ID | Event | Head SHA | Conclusion | Note |
+|---|---|---|---|---|---|
+| `ci` (main push) | 50485000285 | push (main) | ec68ba7b | success | fmt, clippy, tests green |
+| `ci` (tag push) | 50485005425 | push (v1.1.0-hardening) | ec68ba7b | success | |
+| `release` | 50485005415 | push (v1.1.0-hardening) | ec68ba7b | success | **macOS smoke step executed** |
+| `Proofgate Demo` | 50485000314 | push (main) | ec68ba7b | success | expected fail/pass + offline receipt |
+
+All runs complete green. The `v1.1.0-hardening` release is available at
+https://github.com/Soro-merge/proofgate/releases/tag/v1.1.0-hardening with 12 assets (same
+four CLI binaries, checksums, three wasms, SHA256SUMS.txt as v1.0.0-hackathon, built from the
+hardened source).
