@@ -114,6 +114,32 @@ fn braced_body(text: &str, start: usize) -> Result<(String, usize)> {
     bail!("unclosed brace")
 }
 
+/// Return a function body, or `None` for a semicolon-terminated declaration.
+/// Semicolons inside parentheses or brackets (such as array types) are part of
+/// the signature, not the end of a declaration.
+fn function_body(text: &str, start: usize) -> Result<(Option<String>, usize)> {
+    let bytes = text.as_bytes();
+    let mut i = start;
+    let mut parens = 0usize;
+    let mut brackets = 0usize;
+    while i < bytes.len() {
+        match bytes[i] as char {
+            '(' => parens += 1,
+            ')' => parens = parens.saturating_sub(1),
+            '[' => brackets += 1,
+            ']' => brackets = brackets.saturating_sub(1),
+            '{' if parens == 0 && brackets == 0 => {
+                let (body, end) = braced_body(text, i)?;
+                return Ok((Some(body), end));
+            }
+            ';' if parens == 0 && brackets == 0 => return Ok((None, i)),
+            _ => {}
+        }
+        i += 1;
+    }
+    bail!("no opening brace found")
+}
+
 fn line_of(text: &str, pos: usize) -> usize {
     text[..pos].matches('\n').count() + 1
 }
@@ -140,7 +166,11 @@ pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
             .trim_end()
             .ends_with("pub");
         let (body, end) =
-            braced_body(text, pos).with_context(|| format!("while reading function `{name}`"))?;
+            function_body(text, pos).with_context(|| format!("while reading function `{name}`"))?;
+        let Some(body) = body else {
+            search = end + 1;
+            continue;
+        };
         let params = text[pos..end]
             .find('(')
             .map(|p| {
@@ -491,6 +521,101 @@ enum DataKey { Admin, Registry, Delay }
         assert!(fns[0].has_require_auth, "real require_auth must be seen");
         let fns2 = extract_functions(&sanitise("// update_current_contract\nstruct X;")).unwrap();
         assert!(fns2.is_empty());
+    }
+
+    #[test]
+    fn trait_method_declarations_do_not_require_an_opening_brace() {
+        // E1 regression reproduction: this semicolon-terminated declaration is valid Rust.
+        let src = sanitise("pub trait Upgradeable { fn upgrade(); }");
+        extract_functions(&src).expect("a trait method declaration is not a parse error");
+    }
+
+    #[test]
+    fn trait_declarations_skip_only_bodyless_methods() {
+        let src = sanitise(
+            r#"
+            pub trait Upgradeable {
+                fn upgrade(e: &Env, new_wasm_hash: BytesN<32>, operator: Address);
+                fn migrate(&self, proof: [u8; 32]);
+                fn status(&self) -> bool {
+                    self.require_auth();
+                    true
+                }
+            }
+            impl Contract {
+                pub fn execute(&self, payload: [u8; 32]) {
+                    self.require_auth();
+                    self.update_current_contract(payload);
+                }
+            }
+            "#,
+        );
+        let fns = extract_functions(&src).unwrap();
+        let names: Vec<_> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["status", "execute"]);
+        assert!(fns.iter().all(|f| f.has_require_auth));
+        assert!(fns[1].has_update_current_contract);
+    }
+
+    #[test]
+    fn doc_comment_examples_do_not_create_or_hide_functions() {
+        let src = sanitise(
+            r#"
+            /// ```rust
+            /// fn line_rust_example() {}
+            /// ```
+            /// ```text
+            /// fn line_text_example();
+            /// ```
+            pub trait Documented {
+                /**
+                 * ```rust
+                 * fn block_rust_example() {}
+                 * ```
+                 * ```sh
+                 * fn block_shell_example() {}
+                 * ```
+                 */
+                fn declared();
+                fn implemented() {
+                    admin.require_auth();
+                }
+            }
+            "#,
+        );
+        let fns = extract_functions(&src).unwrap();
+        let names: Vec<_> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["implemented"]);
+        assert!(fns[0].has_require_auth);
+    }
+
+    #[test]
+    fn nested_attributes_and_multiline_declarations_preserve_following_bodies() {
+        let src = sanitise(
+            r#"
+            pub trait Upgradeable {
+                #[cfg_attr(
+                    feature = "docs",
+                    doc = "fn attribute_example();"
+                )]
+                #[allow(dead_code)]
+                fn upgrade(
+                    e: &Env,
+                    new_wasm_hash: BytesN<32>,
+                    operator: Address,
+                ) -> Result<(), [u8; 32]>;
+
+                #[cfg_attr(feature = "auth", inline)]
+                fn guarded(&self) {
+                    self.require_auth();
+                }
+            }
+            "#,
+        );
+        let fns = extract_functions(&src).unwrap();
+        let names: Vec<_> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["guarded"]);
+        assert!(fns[0].has_require_auth);
     }
 
     #[test]

@@ -38,9 +38,13 @@ are documented limitations, not hidden features.
 | Malformed input handling | Parser errors return `guard: error: ...`, exit `2`, no panic. | Reproduced in `docs/verification/sabotage-windows.md`. |
 
 Limits: scanning is source-level only; storage layouts are not recovered from wasm.
-Doc-comment code examples containing `fn` text can confuse the lightweight parser
-(OpenZeppelin `packages/contract-utils/src/upgradeable/mod.rs` fails with a controlled
-parse error; see `docs/field-reports/real-scans.md`).
+Semicolon-terminated trait method declarations (e.g. `fn upgrade();` in a `trait`) are now
+handled correctly. The OpenZeppelin `packages/contract-utils/src/upgradeable/mod.rs` file
+(which contains both a trait declaration and doc-comment code fences) no longer triggers a
+parse error with the E1 fix; the pinned directory scan now completes and reports one
+true-positive high finding in OZ's own auth-less low-level `upgrade` helper (`storage.rs:54`).
+See `docs/field-reports/real-scans.md` and `docs/verification/e1-e2-hardening.md` for the
+verified before/after.
 
 ## 3. One-command demo
 
@@ -75,7 +79,7 @@ does not broadcast on-chain.
 | `Proofgate Demo` workflow | Expected-fail and expected-pass consumer checks plus four composite-action jobs (local pass, local fail, offline attestation, downloaded release binary). | `.github/workflows/proofgate-demo.yml`; green run `50338149747`. |
 | `release` workflow | On `v*` tags: builds Linux x86_64, macOS Intel (`macos-15-intel`), macOS Apple Silicon (`macos-15`), Windows x86_64 CLI binaries plus checksum files, and packages prebuilt wasms + `SHA256SUMS.txt` onto the GitHub release. | Push a `v*` tag. `v1.0.0-hackathon` run `50338435526` succeeded. |
 | Release assets | 12 downloadable assets on `v1.0.0-hackathon`: four CLI binaries, four `.sha256` files, three wasms, `SHA256SUMS.txt`. | https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon |
-| Unit/integration tests | 17 tests total: 12 CLI (`scan` rules, digests, receipt/verify) + 2 guarded contract + 3 registry contract tests. | `cargo test --workspace`. |
+| Unit/integration tests | 21 tests total after E1: 16 CLI (`scan` rules, declarations/comments, digests, receipt/verify) + 2 guarded contract + 3 registry contract tests. | `cargo test --workspace`. |
 | Static demo report page | Read-only page that fetches `report.json` and `receipt.json` from its own directory and renders verdict, findings table, digest, wasm hash, contract IDs and verification hint. No buttons, no posting, no backend. | `<repo>/docs/demo`: run `python -m http.server 8000` and open `http://localhost:8000/` (browsers block `fetch` from `file://`, so double-clicking shows the load-error message). |
 
 ## 6. Evidence and documentation

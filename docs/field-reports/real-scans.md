@@ -76,12 +76,65 @@ result for code that keeps `require_auth` on every admin path (here via `#[only_
 "manager")]`, whose expanded body contains the auth check the scanner looks for). This report
 exists to document the false-positive rate on audited code, not to claim we found a bug in OZ.
 
-**Known limitation found during this scan (honest):** scanning OZ's `contract-utils/src/upgradeable`
-library directly fails with `parsing mod.rs: while reading function 'upgrade': no opening brace
-found`, because the library's `mod.rs` is mostly documentation with embedded code examples, and
-the scanner's comment-stripping does not yet handle `//!` doc-comment code fences. The library is
-not a deployable contract, so this is low priority — but it is a real parser limitation and is
-listed in the README's limitations rather than hidden.
+**E1 parser regression (fixed):** the original scan of OZ's `contract-utils/src/upgradeable/mod.rs`
+failed with `parsing mod.rs: while reading function 'upgrade': no opening brace found`. Root cause:
+the file contains a semicolon-terminated trait method declaration
+(`fn upgrade(e: &Env, new_wasm_hash: BytesN<32>, operator: Address);`) which the scanner treated as
+a parse error instead of a valid bodyless declaration. Doc-comment code fences were **not** the
+cause — the comment stripper already handled them correctly.
+
+**After fix (guard built from the current working tree with the E1 fix in
+`crates/guard/src/scan.rs`; upstream OpenZeppelin source pinned to
+`c7e9cc845ccffc21a4caf24fca02eb84727db66f`, working tree clean). An earlier draft of this
+section showed `0 findings / files_scanned: 1` for the command below; a genuine rerun cannot
+produce that output, so it was replaced with the verbatim result on 2026-12-18
+(full A/B evidence in `docs/verification/e1-e2-hardening.md`):**
+
+```bash
+guard scan --candidate ../research/stellar-contracts/packages/contract-utils/src/upgradeable --format json
+```
+
+**Result: parses cleanly (E1 regression gone), 1 high finding across 3 files, exit 1.**
+
+```json
+{
+  "schema_version": "guard-report/1",
+  "tool_version": "0.1.0",
+  "findings": [
+    {
+      "id": "upgrade-unprotected-1",
+      "rule": "upgrade-unprotected",
+      "severity": "high",
+      "file": "storage.rs",
+      "line": 54,
+      "function": "upgrade",
+      "message": "`upgrade` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract"
+    }
+  ],
+  "summary": { "high": 1, "medium": 0, "low": 0, "files_scanned": 3 },
+  "verdict": "fail",
+  "report_digest": "5ff7ce38e1f36e2f4a205491bf5910e7503a098d12ea823f282d1612be1a7808"
+}
+```
+
+**Interpretation (why this is a true positive, not a parser failure):** the finding is OZ's own
+low-level helper `pub fn upgrade(e: &Env, new_wasm_hash: &BytesN<32>)` at `storage.rs:54`, whose
+body only calls `e.deployer().update_current_contract(...)`. OpenZeppelin's doc-comment on that
+function itself warns: *"IMPORTANT: This function lacks authorization checks and should only be
+used in admin functions that implement their own authorization logic."* The finding was never
+visible before E1 because the `mod.rs` parse error used to abort the scan before `storage.rs`
+was reached; the pre-fix binary still reproduces that abort (exit 2, same error message) while
+the fixed binary parses all three files. Scanning a library helper directory rather than a
+deployable contract is expected to surface it.
+
+**Verification:** the same binary also scans trait-only (`fn upgrade();`) and doc-comment-only
+(`//! fn example();` in `/// ```rust` fences`) files without error. The fix is in `function_body()`
+which now returns `None` for semicolon-terminated declarations when `parens == 0 && brackets == 0`,
+and `extract_functions()` skips `None` bodies. Regression tests added:
+`trait_method_declarations_do_not_require_an_opening_brace`,
+`trait_declarations_skip_only_bodyless_methods`,
+`doc_comment_examples_do_not_create_or_hide_functions`,
+`nested_attributes_and_multiline_declarations_preserve_following_bodies`.
 
 ---
 
@@ -174,6 +227,7 @@ The output above is the corrected rerun, not a hand-edited result.
 | SDF upgradeable example (old→new) | PASS, 0 findings | Append-only upgrades are not false-positived |
 | OpenZeppelin lazy-v1 | PASS, 0 findings | Audited code scans clean |
 | OpenZeppelin lazy-v1 → lazy-v2 | 1 medium finding | Real public-signature break detected |
+| OpenZeppelin `contract-utils/upgradeable` (pinned `c7e9cc8…`, E1 re-scan) | Parses cleanly; 1 high finding | Bodyless trait declarations no longer abort the scan; the finding is a true positive in OZ's own auth-less low-level `upgrade` helper |
 | Own vulnerable fixture | FAIL, high finding | Removal of `require_auth` is caught |
 
 **What this does NOT show:** a real-world vulnerability found in someone else's deployed contract.

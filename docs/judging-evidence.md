@@ -27,7 +27,7 @@ Network: Stellar testnet
 | Self-attestation rejected | `guard attest` with admin as attester → `UnreachableCodeReached` |
 | Non-allowlisted attester rejected | `guard attest` with outsider key → `UnreachableCodeReached` |
 | CI green | `.github/workflows/ci.yml` runs fmt, clippy, tests, contract builds, offline demo |
-| Unit tests pass | 17 tests: `cargo test --workspace` |
+| Unit tests pass | 21 tests after E1 (16 CLI + 5 contracts): `cargo test --workspace` |
 | Clippy clean | `cargo clippy --workspace --all-targets -- -D warnings` |
 | Fmt clean | `cargo fmt --all -- --check` |
 
