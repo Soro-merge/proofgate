@@ -9,7 +9,8 @@ verified, it is marked here instead of being implied.
 | Feature | What it does | How to use it |
 | --- | --- | --- |
 | Attestation registry | Stores passing attestations per `(contract_id, wasm_hash, admin_id)`. Counts only distinct allowlisted attesters; 2-of-3 quorum required to pass. | Deployed on testnet at `CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX`. Inspect with `stellar contract invoke --id CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --source-account <identity> --network testnet -- passing_count --contract_id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --wasm_hash 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 --admin_id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5`. |
-| Immutable allowlist | The registry constructor pins exactly three attester addresses. There is no admin setter and no rotation function. | Inspect constructor arguments in `contracts/registry/src/lib.rs`; instantiate your own registry with three keys you choose. |
+| Immutable allowlist | Registry v1 pins exactly three attester addresses at construction; no admin setter and no rotation. | Inspect `contracts/registry/src/lib.rs`; instantiate your own registry with three keys you choose. |
+| Timelocked attester rotation (v2) | `contracts/registry-timelock`: only current attesters can rotate; 2-of-3 approvals + constructor timelock (`rotation_delay_ledgers`); new sets exclude the guarded contract's admin; a rotated-out key's old receipts stop counting toward quorum. Same gate interface as v1, so the guarded contract is unchanged. | Live testnet proof with rotation delay 30: propose→approve→(apply before delay refused)→apply accepted; evidence `docs/verification/e4-attester-rotation-proof.md`, record `deployments/testnet-rotation-proof.json`. Production value 17280 in `deployments/presets/production.json`. |
 | Self-attestation rejected | `attest()` asserts `attester != admin_id`, so the contract's own admin cannot satisfy a quorum for itself. | Attempting attestation with the admin key fails in simulation (`UnreachableCodeReached`); see `docs/evidence/testnet.md`. |
 | Non-allowlisted attester rejected | Only the three pinned keys can attest. | Attempting attestation with any other key fails in simulation. |
 | Review delay enforced | Registry returns the ledger where the quorum formed; the guarded contract refuses `upgrade()` until `current_ledger >= quorum_ledger + delay`. | Spike deployment returns `1`. Production preset (`deployments/presets/production.json`) sets `17280` ledgers (~24h); a live testnet proof with `60` ledgers showed upgrade refused before, accepted after: `docs/verification/e3-testnet-delay-proof.md`, deployment `CALBINRGMOEVMCULS375X7UUD5MLYG44SPH5CWR7ZX7OVHJEW262QIQW` (`delay_ledgers()` = `60`, now version `2`). |
@@ -17,9 +18,10 @@ verified, it is marked here instead of being implied.
 | Guarded upgrade gate | `upgrade()` requires admin auth, asks the registry `upgrade_allowed()`, and only then calls `update_current_contract`. | Deployed on testnet at `CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F` (now version `2`). |
 | Candidate v2 artifact | Second contract wasm used for the blocked/allowed upgrade demonstration; its hash is the attested artifact. | Wasm is committed at `contracts/prebuilt/candidate.wasm`; SHA-256 `69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51`. |
 
-Limits: allowlist rotation is not implemented; the submitted spike deployment keeps its
-1-ledger delay (a production preset and a live 60-ledger testnet proof exist — see section 1).
-Both are documented limitations, not hidden features.
+Limits: registry v1's allowlist stays immutable (rotation exists only in the v2
+`registry-timelock` crate); the submitted spike deployment keeps its 1-ledger delay
+(a production preset and live 60-ledger testnet proof exist — see section 1). Both are
+documented, not hidden.
 
 ## 2. `guard` command-line tool
 
@@ -103,10 +105,11 @@ does not broadcast on-chain.
 - Disabled/conditional: composite attestation steps are skipped unless all five
   attestation inputs are supplied; `--live` demo exits early without Stellar CLI;
   macOS/Windows runners are not supported by the composite action.
-- Not implemented: allowlist rotation, wasm storage-layout recovery, ZK proofs, hosted
-  service, web dashboard, GitHub Marketplace listing, on-chain broadcast from the GitHub
-  Action, a mainnet deployment (the production delay preset is configuration only; the
-  live delay proof ran on testnet).
+- Not implemented: wasm storage-layout recovery, ZK proofs, hosted service, web dashboard,
+  GitHub Marketplace listing, on-chain broadcast from the GitHub Action, a mainnet deployment
+  (the production delay/rotation presets are configuration only; the live delay and rotation
+  proofs ran on testnet). Rotation authority equals quorum authority (2-of-3): v2 does not
+  survive a two-key compromise — stated in the design doc, not hidden.
 - Not verified by execution on this machine: macOS binaries were built on native
   runner labels and their Mach-O CPU types were checked (`x86_64` vs `arm64`), but
   the binaries were not executed on macOS hardware here.

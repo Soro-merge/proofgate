@@ -75,3 +75,18 @@ now `2`. Full evidence: `docs/verification/e3-testnet-delay-proof.md`, record
 `deployments/testnet-delay-proof.json`, production preset
 `deployments/presets/production.json` (17280 ledgers ≈24h, configuration only).
 The v1 spike records above are untouched.
+
+## Post-v1 E4 addendum (2026-12-20, new deployment — this page's records unchanged)
+
+Timelocked attester rotation was proven live on a NEW registry (v2,
+`contracts/registry-timelock`, wasm `c34acd35…ab1ef`):
+`CACPYKCYVKXUQ7F6U2WGMBMFQAOEBSW6AAIL7LSNFPKYPIMDWK2AFLLJ` with
+`rotation_delay_ledgers = 30`, plus the unmodified guarded contract
+`CBGP7YPOC3EJIM2JS3PYTI46NJYZIPHFOEFEYN7JVREKWWWEQURVOHKJ` pointed at it. A
+2-of-3-approved rotation (propose tx `0c107736…`, approve tx `d0d2448a…`) was
+refused at ledger `6340558` before the timelock and accepted at `6340578`
+(apply tx `0dcad01f…`); the rotated-out key's receipts stopped counting
+(passing_count 3 → 2, receipt_count stayed 3), and the guarded upgrade still
+worked end-to-end (tx `9be3383b…`, version 2). Full evidence:
+`docs/verification/e4-attester-rotation-proof.md`, record
+`deployments/testnet-rotation-proof.json`.

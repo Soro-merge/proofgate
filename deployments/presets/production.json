@@ -11,8 +11,17 @@
   "quorum": {
     "min_quorum": 2,
     "attesters": 3,
-    "attester_allowlist": "immutable at registry construction",
+    "attester_allowlist": "registry v1: immutable at construction. registry v2 (contracts/registry-timelock): rotatable by 2-of-3 current attesters after a timelock",
     "admin_excluded": "attester must differ from the guarded contract's admin; self-attestation is rejected on-chain"
+  },
+  "registry_v2_rotation": {
+    "crate": "contracts/registry-timelock",
+    "wasm_hash": "c34acd355945c5ebf9524b6dee6632339f6593b9f8b341c351f1e6f0cd2ab1ef",
+    "rotation_delay_ledgers": 17280,
+    "rotation_delay_human": "24 hours between a 2-of-3-approved rotation proposal and its application",
+    "authority": "only current allowlisted attesters can propose, approve or apply; new sets must be 3 distinct addresses, none equal to the guarded contract's admin",
+    "quorum_effect": "quorum counts only receipts from currently allowlisted attesters; a rotated-out key's old receipts stop counting",
+    "live_proof": "docs/verification/e4-attester-rotation-proof.md (testnet, rotation_delay 30, scaled)"
   },
   "constructor_inputs": {
     "registry": {
@@ -34,7 +43,8 @@
     }
   },
   "deploy_commands": {
-    "registry": "stellar contract deploy --wasm-hash 7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162 --network mainnet --source-account <admin-identity> -- --admin <ADMIN_ADDRESS> --a1 <ATTESTER1_ADDRESS> --a2 <ATTESTER2_ADDRESS> --a3 <ATTESTER3_ADDRESS>",
+    "registry_v1_immutable": "stellar contract deploy --wasm-hash 7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162 --network mainnet --source-account <admin-identity> -- --admin <ADMIN_ADDRESS> --a1 <ATTESTER1_ADDRESS> --a2 <ATTESTER2_ADDRESS> --a3 <ATTESTER3_ADDRESS>",
+    "registry_v2_rotatable": "stellar contract deploy --wasm-hash c34acd355945c5ebf9524b6dee6632339f6593b9f8b341c351f1e6f0cd2ab1ef --network mainnet --source-account <admin-identity> -- --admin <ADMIN_ADDRESS> --a1 <ATTESTER1_ADDRESS> --a2 <ATTESTER2_ADDRESS> --a3 <ATTESTER3_ADDRESS> --rotation_delay_ledgers 17280",
     "guarded": "stellar contract deploy --wasm-hash 368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78 --network mainnet --source-account <admin-identity> -- --admin <ADMIN_ADDRESS> --registry <REGISTRY_CONTRACT_ID> --delay_ledgers 17280"
   },
   "wasm_hashes_note": "Hashes identify the prebuilt wasm files in contracts/prebuilt/ at the time this preset was written. Rebuild from a reviewed commit and re-hash before a real mainnet deployment.",

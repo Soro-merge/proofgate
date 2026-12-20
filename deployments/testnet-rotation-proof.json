@@ -1,0 +1,111 @@
+{
+  "schema_version": "proofgate-deployment-record/1",
+  "record": "testnet-attester-rotation-proof",
+  "recorded_utc": "2026-12-20T00:45:00Z",
+  "network": "testnet",
+  "stellar_cli_version": "30.1.0",
+  "purpose": "Post-v1 E4: prove timelocked 2-of-3 attester rotation live, using a NEW registry (v2) and the UNMODIFIED guarded contract. The submitted v1 spike contracts and records are untouched.",
+  "design": "docs/design/attester-rotation-timelock.md",
+  "evidence": "docs/verification/e4-attester-rotation-proof.md",
+  "contracts": {
+    "registry_v2": {
+      "crate": "contracts/registry-timelock",
+      "wasm_hash": "c34acd355945c5ebf9524b6dee6632339f6593b9f8b341c351f1e6f0cd2ab1ef",
+      "wasm_size_bytes": 9132,
+      "upload_tx": "f35c44034884ee58f09084b6a32e0b8605f46e6dc560f89f8a47c8457f96ac51",
+      "contract_id": "CACPYKCYVKXUQ7F6U2WGMBMFQAOEBSW6AAIL7LSNFPKYPIMDWK2AFLLJ",
+      "deploy_tx": "52f9f4e6b18854e5207360322868611b8095ae716aa29c41357e457e3db1ba45",
+      "rotation_delay_ledgers": 30,
+      "initial_attesters": [
+        "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+        "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+        "GD66LCANUD4H4H73EHDCBKPJQRQV5DWTGUTXRJ6QIKX2DDXQIBUYRQ46"
+      ],
+      "admin": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5"
+    },
+    "guarded": {
+      "wasm_hash": "368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78",
+      "contract_id": "CBGP7YPOC3EJIM2JS3PYTI46NJYZIPHFOEFEYN7JVREKWWWEQURVOHKJ",
+      "deploy_tx": "9dd01d142c296fd9078200161130cb46624f71b2fbb213861d1b94425ffc8f3e",
+      "delay_ledgers": 5,
+      "note": "unmodified guarded contract (same wasm as v1 deployments); upgrade to candidate succeeded against the v2 registry (tx 9be3383b...), version now 2"
+    },
+    "newcomer": {
+      "address": "GA43NHSSGV4DZK5RCNZ6GPBCCUM77TVRQJNJ7GA7UEPMG3RXJAL3T7HL",
+      "identity_alias": "e4-newcomer",
+      "funding": "friendbot, balance 10000 XLM"
+    }
+  },
+  "attestations": [
+    { "attester": "guard-attester1", "tx_hash": "6bd23f13abd2dd74c692778d6a1f5557406f657c7fd54df35fb3997c38e89d82", "passing_count_returned": 1 },
+    { "attester": "guard-attester2", "tx_hash": "45f3c97317e4fbf23bcf53c503e09a4227cf2ad85fbe4e9bc5f9280cb78d4d40", "passing_count_returned": 2 },
+    { "attester": "guard-attester3", "tx_hash": "bf90ef85c265fb61285265b9d2cc3367b48dfd125d1f8241aab262167a3c485e", "passing_count_returned": 3 }
+  ],
+  "quorum_before_rotation": {
+    "passing_count": 3,
+    "upgrade_allowed_min2": "[true,6340274]",
+    "upgrade_allowed_min3": "[true,6340276]"
+  },
+  "rotation": {
+    "new_set": [
+      "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+      "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+      "GA43NHSSGV4DZK5RCNZ6GPBCCUM77TVRQJNJ7GA7UEPMG3RXJAL3T7HL"
+    ],
+    "propose": {
+      "by": "guard-attester1",
+      "proposed_ledger": 6340535,
+      "tx_hash": "0c1077363a5846dc77b24e022b8b1ba81ef347c9de8393bccc6729b242813aa8"
+    },
+    "approve": {
+      "by": "guard-attester2",
+      "approvals_after": 2,
+      "tx_hash": "d0d2448a81d7bab600c71ad2170dea149f48da82980388a32584375688a26098"
+    },
+    "apply_before_delay": {
+      "attempted_at_ledger": 6340558,
+      "earliest_allowed_ledger": 6340565,
+      "result": "refused in simulation, exit 1, no transaction submitted",
+      "error": "Error(WasmVm, InvalidAction): [VM call trapped: UnreachableCodeReached, apply_rotation]"
+    },
+    "apply_after_delay": {
+      "attempted_at_ledger": 6340578,
+      "tx_hash": "0dcad01f72b968a361787314a6b0f145fb9ba75089c73d0607179f604c6da027",
+      "result": "accepted, exit 0"
+    }
+  },
+  "post_rotation_reads": {
+    "attesters": [
+      "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+      "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+      "GA43NHSSGV4DZK5RCNZ6GPBCCUM77TVRQJNJ7GA7UEPMG3RXJAL3T7HL"
+    ],
+    "pending_rotation": "null",
+    "passing_count": 2,
+    "receipt_count": 3,
+    "upgrade_allowed_min3": "[false,0]",
+    "upgrade_allowed_min2": "[true,6340274]",
+    "meaning": "the rotated-out attester's receipt no longer counts (T5); receipts history preserved"
+  },
+  "negative_checks_after_rotation": [
+    {
+      "check": "attest by removed attester3",
+      "result": "refused, exit 1, no tx (UnreachableCodeReached, attest)"
+    },
+    {
+      "check": "attest by newcomer for the already-full (guarded, candidate) list",
+      "result": "refused, exit 1, no tx (attestation list full rule)"
+    },
+    {
+      "check": "attest by newcomer for a fresh artifact (registry-timelock wasm hash)",
+      "result": "accepted, returned 1",
+      "tx_hash": "3baf5368ad305449a59f1e9d5a4c8a35d86b798ecffc37d3aae45c82dedf7fef"
+    }
+  ],
+  "tests": {
+    "cargo_test_p_registry_timelock": "21 passed, 0 failed",
+    "cargo_test_workspace": "42 passed (16 CLI + 2 guarded + 3 registry + 21 registry-timelock)",
+    "clippy": "exit 0 (-D warnings)",
+    "fmt": "exit 0"
+  }
+}

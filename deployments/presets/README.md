@@ -38,6 +38,23 @@ stellar contract deploy --wasm-hash 368da719611f656639bcd9d95c79ea72bbc2cff5681f
 The guarded contract reads `delay_ledgers` from instance storage and enforces it
 in `upgrade()`.
 
+## Registry choice: immutable (v1) vs rotatable (v2)
+
+Two registry options ship with the repo:
+
+- **`contracts/registry` (v1)** — allowlist pinned forever at construction. Simplest trust
+  story; a lost attester key cannot be removed.
+- **`contracts/registry-timelock` (v2)** — same gate interface (`attest`, `passing_count`,
+  `upgrade_allowed`, `receipt_count`), plus timelocked rotation: only current attesters can
+  propose/approve/apply, 2-of-3 approvals required, new sets cannot include the guarded
+  contract's admin, and a rotated-out key's old receipts stop counting toward quorum.
+  Production rotation delay: `17280` ledgers (~24h). Live proof:
+  `docs/verification/e4-attester-rotation-proof.md`. Design + threat model:
+  `docs/design/attester-rotation-timelock.md`.
+
+Both registries work with the same guarded contract binary — point its
+`registry` constructor argument at whichever you deploy.
+
 ## Live enforcement proof (testnet, post-v1 E3)
 
 A new testnet deployment used `delay_ledgers = 60` (~5 minutes at 5s/ledger) so

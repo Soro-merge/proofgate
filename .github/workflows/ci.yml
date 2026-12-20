@@ -37,6 +37,7 @@ jobs:
       - name: build contracts
         run: |
           cd contracts/registry && stellar contract build && cd ../..
+          cd contracts/registry-timelock && stellar contract build && cd ../..
           cd contracts/guarded && stellar contract build && cd ../..
           cd contracts/candidate && stellar contract build && cd ../..
 
