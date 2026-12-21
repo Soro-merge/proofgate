@@ -77,8 +77,9 @@ non-allowlisted keys are refused the same way. Full evidence: [`docs/evidence/te
 | `enum-variant-drift` | medium | any other enum whose variants change incompatibly |
 
 **Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged.
-**Out of scope:** recovering storage layouts from compiled wasm (source-level checks only), ZK proofs,
-a hosted service, a web dashboard.
+**Out of scope:** recovering storage layouts from compiled wasm (public interface extraction/diffing
+is available via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
+see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted service, a web dashboard.
 
 ## Commands
 
@@ -87,6 +88,8 @@ guard scan    --baseline <dir> --candidate <dir> [--out report.json] [--format t
 guard attest  --candidate <dir> [--baseline <dir>] --wasm <file> --contract-id <C…> \
               --admin-id <G…> --attester <cli-alias> --registry <C…> [--broadcast]
 guard verify  --receipt <file> --candidate <dir> [--baseline <dir>] --wasm <file>
+guard wasm inspect <file.wasm> [--format text|json] [--out interface.json]
+guard wasm diff    <baseline.wasm> <candidate.wasm> [--format text|json] [--out diff.json]
 ```
 
 Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage or IO error.

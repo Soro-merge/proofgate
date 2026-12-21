@@ -7,6 +7,7 @@
 mod chain;
 mod report;
 mod scan;
+mod wasm;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -77,6 +78,39 @@ enum Commands {
         baseline: Option<PathBuf>,
         #[arg(long)]
         wasm: PathBuf,
+    },
+    /// Inspect or diff compiled contract wasms (public interface only, not storage layout).
+    Wasm {
+        #[command(subcommand)]
+        command: WasmCommands,
+    },
+}
+
+#[derive(Subcommand)]
+enum WasmCommands {
+    /// Decode contractspecv0/contractmetav0 from a compiled wasm and print its interface.
+    Inspect {
+        /// Path to the compiled .wasm file.
+        wasm: PathBuf,
+        /// text or json (default text).
+        #[arg(long, default_value = "text")]
+        format: String,
+        /// Write the JSON interface record here as well.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Diff two compiled wasms' public interfaces for breaking changes.
+    Diff {
+        /// The already-deployed wasm (baseline).
+        baseline: PathBuf,
+        /// The proposed wasm (candidate).
+        candidate: PathBuf,
+        /// text or json (default text).
+        #[arg(long, default_value = "text")]
+        format: String,
+        /// Write the JSON diff record here as well.
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
 }
 
@@ -180,6 +214,45 @@ fn run() -> Result<u8> {
             }
             Ok(if outcome.all_match { 0 } else { 1 })
         }
+        Commands::Wasm { command } => match command {
+            WasmCommands::Inspect { wasm, format, out } => {
+                let info = wasm::inspect(&wasm)?;
+                if format == "json" {
+                    println!("{}", serde_json::to_string_pretty(&info)?);
+                } else {
+                    print!("{}", wasm::render_inspect_text(&info));
+                }
+                if let Some(path) = out {
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::write(&path, serde_json::to_string_pretty(&info)?)?;
+                    eprintln!("record written to {}", path.display());
+                }
+                Ok(0)
+            }
+            WasmCommands::Diff {
+                baseline,
+                candidate,
+                format,
+                out,
+            } => {
+                let result = wasm::diff(&baseline, &candidate)?;
+                if format == "json" {
+                    println!("{}", serde_json::to_string_pretty(&result)?);
+                } else {
+                    print!("{}", wasm::render_diff_text(&result));
+                }
+                if let Some(path) = out {
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::write(&path, serde_json::to_string_pretty(&result)?)?;
+                    eprintln!("record written to {}", path.display());
+                }
+                Ok(if result.verdict == "fail" { 1 } else { 0 })
+            }
+        },
     }
 }
 

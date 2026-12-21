@@ -39,9 +39,11 @@ documented, not hidden.
 | `guard attest` | Scans source, hashes the wasm, writes a receipt JSON (`wasm_hash`, `report_digest`, `verdict`, severity counts, `tool_version`, invocation command). Offline by default. | `guard attest --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm --contract-id <C...> --admin-id <G...> --attester <alias> --registry <C...> --out out/receipt.json`. |
 | Live broadcast | `--broadcast` resolves the attester alias through the Stellar CLI (`stellar keys address`) and invokes `attest` on the registry. | Add `--broadcast`. Requires Stellar CLI on PATH and a configured identity. One real broadcast is recorded: tx `1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e`. |
 | `guard verify` | Recomputes scan digest, wasm SHA-256, verdict, severity counts and tool version from current source + wasm and compares every field to the receipt. Fails on any mismatch. | `guard verify --receipt out/receipt.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm` → `VERIFIED...`, exit `0`; tampered digest gives `MISMATCH report_digest`, exit `1`. |
-| Malformed input handling | Parser errors return `guard: error: ...`, exit `2`, no panic. | Reproduced in `docs/verification/sabotage-windows.md`. |
+| `guard wasm inspect` | Decodes the compiled wasm's `contractspecv0` (exported functions, public structs/unions/enums/error enums/events, docs) and `contractmetav0`/`contractenvmetav0` metadata. Also lists heuristic `storage_key_candidates` (names only, from pooled data-section literals — not a layout). `--out <file>` writes the JSON record; `--format json` prints it. | `guard wasm inspect fixtures/wasm-spec-probe/probe.wasm` → 5 functions, struct `Record`, union `Choice`, enum `Mode`, error enum `Fail`, event `Transfer`; `guard wasm inspect contracts/prebuilt/registry-timelock.wasm` → 11 functions + `RotationRequest`. |
+| `guard wasm diff` | Compares the exported interface of two compiled wasms (doc strings and `__constructor` changes ignored). High (`fail`, exit `1`): `wasm-entrypoint-removed`, `wasm-entrypoint-signature-changed`, `wasm-type-removed`, `wasm-type-changed`, `wasm-event-removed`, `wasm-event-changed`. Low (compatible): added entry points/types/events, and `wasm-type-extended` (enum case appended at the end). | `guard wasm diff contracts/prebuilt/guarded.wasm contracts/prebuilt/candidate.wasm` → `verdict=pass | changes=0` (doc-only difference). `guard wasm diff contracts/prebuilt/registry.wasm contracts/prebuilt/registry-timelock.wasm` → `pass`, 7 low additions; reversing the pair → `fail`, 7 high removals. |
+| Malformed input handling | Parser errors return `guard: error: ...`, exit `2`, no panic. Bad wasm input (non-wasm, truncated section, unknown spec discriminant, missing `contractspecv0`) is a controlled error too. | Reproduced in `docs/verification/sabotage-windows.md` and unit tests in `crates/guard/src/wasm.rs`. |
 
-Limits: scanning is source-level only; storage layouts are not recovered from wasm.
+Limits: source scanning (`guard scan`) is source-level only; `guard wasm inspect`/`diff` cover the exported interface only. Storage layouts are **not** recovered from wasm: the internal storage-key enum is not in the spec, its discriminants and value types are erased, and data-section strings are pooled without boundaries (see `docs/research/wasm-storage-layout.md`).
 Semicolon-terminated trait method declarations (e.g. `fn upgrade();` in a `trait`) are now
 handled correctly. The OpenZeppelin `packages/contract-utils/src/upgradeable/mod.rs` file
 (which contains both a trait declaration and doc-comment code fences) no longer triggers a
@@ -105,7 +107,9 @@ does not broadcast on-chain.
 - Disabled/conditional: composite attestation steps are skipped unless all five
   attestation inputs are supplied; `--live` demo exits early without Stellar CLI;
   macOS/Windows runners are not supported by the composite action.
-- Not implemented: wasm storage-layout recovery, ZK proofs, hosted service, web dashboard,
+- Not implemented: wasm storage-layout recovery (public interface extraction/diffing exists
+  via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
+  `docs/research/wasm-storage-layout.md`), ZK proofs, hosted service, web dashboard,
   GitHub Marketplace listing, on-chain broadcast from the GitHub Action, a mainnet deployment
   (the production delay/rotation presets are configuration only; the live delay and rotation
   proofs ran on testnet). Rotation authority equals quorum authority (2-of-3): v2 does not

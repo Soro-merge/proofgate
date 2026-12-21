@@ -141,7 +141,41 @@ Expected on stderr: `guard: error: parsing candidate/src/lib.rs: while reading
 function 'upgrade': unclosed brace` (backticks around `upgrade` in the actual
 message), and `exit=2`. No panic.
 
-## Step 7 — Inspect on-chain evidence (network read; no transaction)
+## Step 7 — Inspect and diff compiled wasms (E5, offline)
+
+`guard wasm inspect` decodes a compiled wasm's exported interface
+(`contractspecv0`) and build metadata. It does **not** recover storage layout:
+the storage-key enum is not in the spec and data-section names are heuristic
+candidates only (`docs/research/wasm-storage-layout.md`).
+
+This subcommand was added after the `v1.1.0-hardening` tag, so existing release
+binaries do not contain it. Build the current CLI from source first:
+`cargo build --release -p guard` and use `./target/release/guard` in place of
+`./bin/guard` below (the commands and outputs are the same).
+
+```bash
+./bin/guard wasm inspect fixtures/wasm-spec-probe/probe.wasm
+```
+
+Expected: `sha256=c6555c011324338a3bab44a8cd0cfe68e665683f24cff04af17103b091747bfb`,
+5 functions (`check`, `choose`, `emit`, `mode`, `record`), struct `Record`,
+union `Choice [None, Single(U32), Pair(Address,I128)]`, enum `Mode [Off=0, On=1]`,
+error enum `Fail [Denied=7]`, event `Transfer`, and a
+`storage_key_candidates (heuristic names only, not a layout):` line.
+
+```bash
+./bin/guard wasm diff contracts/prebuilt/registry.wasm contracts/prebuilt/registry-timelock.wasm
+echo "exit=$?"
+```
+
+Expected: `verdict=pass | changes=7` (six low `wasm-entrypoint-added` plus
+`wasm-type-added RotationRequest`), `exit=0`. Running the pair in reverse gives
+`verdict=fail | changes=7` (six high `wasm-entrypoint-removed` plus
+`wasm-type-removed RotationRequest`) and `exit=1`. Diffing
+`contracts/prebuilt/guarded.wasm` against `contracts/prebuilt/candidate.wasm`
+gives `verdict=pass | changes=0` because only a doc string differs.
+
+## Step 8 — Inspect on-chain evidence (network read; no transaction)
 
 1. Open any transaction link in `docs/evidence/testnet.md` (or the release
    `docs/demo` report page's links) on `stellar.expert` to see status `Successful`.
@@ -164,7 +198,7 @@ bash scripts/reproduce-blocked-upgrade.sh
 Expected wrapper result: `RESULT: upgrade rejected as expected` with simulation
 error `UnreachableCodeReached`; no tx hash exists because simulation refused it.
 
-## Step 8 — Optional: open the static report page
+## Step 9 — Optional: open the static report page
 
 ```bash
 cd docs/demo
