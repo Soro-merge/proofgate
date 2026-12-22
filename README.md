@@ -17,6 +17,30 @@ Upgrade Guard puts the check on-chain:
 - `guard verify` **recomputes** the report digest and wasm hash from source, so a stranger can prove the receipt
   instead of trusting it.
 
+## What's new in 2.0.0 (2026-12-22)
+
+- **Scanner v2** — three new rules (`auth-added`, `storage-key-type-changed`,
+  `entrypoint-visibility-changed`) on top of the six v1 rules: 9 rules total.
+- **SARIF 2.1.0** — `guard scan --format sarif` / `--sarif-out <file>` emits a deterministic
+  SARIF document (9-rule catalogue, severity→level mapping, stable finding fingerprints) for
+  GitHub code scanning and other SARIF consumers.
+- **Policy as code** — `guard policy check --config proofgate.json …` evaluates a reviewed
+  `proofgate-policy/1` config: `fail_on` threshold, per-rule `off`/severity overrides, expiring
+  waivers with mandatory reasons, and an optional wasm interface gate. JSON report
+  `proofgate-policy-report/1` with a deterministic `policy_digest`. Exit codes 0/1/2.
+- **Composite action v2** — new `config`, `baseline-wasm`, `candidate-wasm` inputs; new
+  `sarif-path`, `policy-verdict`, `policy-digest`, `policy-report-path`, `policy-exit-code`
+  outputs; always uploads `report.sarif`; enforces the policy verdict.
+- **Dashboard v2** — read-only static site with 10 real bundles (7 existing + 3 policy),
+  search/filter/sort, a rule reference, copy-command buttons and full policy detail views.
+- Contracts, prebuilt wasms, the `v1.0.0-hackathon` tag and all historical evidence are **unchanged**.
+  Report digests bind `tool_version`, so v1 receipts verify with a v1 binary, not v2 — intended
+  and documented. CI/release verification of v2 is pending and recorded by the lead in
+  [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md).
+
+Full history: [`CHANGELOG.md`](CHANGELOG.md) · design contract:
+[`docs/design/v2-policy-gate.md`](docs/design/v2-policy-gate.md).
+
 ## Run the demo (one command)
 
 ```bash
@@ -71,35 +95,66 @@ bash scripts/demo.sh --live     # needs the Stellar CLI + a testnet identity
 `bash scripts/reproduce-blocked-upgrade.sh`. Self-attestation by the admin and attestations from
 non-allowlisted keys are refused the same way. Full evidence: [`docs/evidence/testnet.md`](docs/evidence/testnet.md).
 
+## Policy as code (v2)
+
+One reviewed JSON file per repository sets the gate. `examples/policy/strict.json`:
+
+```json
+{
+  "schema_version": "proofgate-policy/1",
+  "fail_on": "medium",
+  "wasm": { "fail_on": "high" }
+}
+```
+
+```bash
+guard policy check --config proofgate.json --baseline <dir> --candidate <dir> \
+  [--baseline-wasm <a.wasm> --candidate-wasm <b.wasm>] \
+  [--format text|json] [--out policy-report.json] [--today YYYY-MM-DD]
+```
+
+Waivers (`examples/policy/waiver-demo.json`) suppress a named finding with a **mandatory reason**
+and an optional `function`/`line`/`expires` date; expired waivers are reported, never silently
+ignored. Per-rule `off`/severity overrides re-rank or disable rules. The JSON report carries a
+deterministic `policy_digest` that excludes the evaluation date. Exit `0` pass / `1` fail /
+`2` usage, IO or config error.
+
 ## Read-only hosted dashboard
 
-Static GitHub Pages site at https://soro-merge.github.io/proofgate/ rendering 7 real `guard` bundles
-generated at build time: scans, an offline attestation + verification, a rejected tampered receipt, and three
-wasm interface diffs. It is static only — no wallet, no backend, no write endpoints, no transactions; the
-attestation bundle is an offline receipt, not broadcast. It is built by `scripts/build-site.py` from the
-committed fixtures/prebuilt wasms and deployed by `.github/workflows/pages.yml`. Evidence:
-[`docs/verification/e6-dashboard.md`](docs/verification/e6-dashboard.md).
+Static GitHub Pages site at https://soro-merge.github.io/proofgate/ rendering real `guard` bundles
+generated at build time by `scripts/build-site.py`: scans (with SARIF), an offline attestation +
+verification, a rejected tampered receipt, three wasm interface diffs, and — in v2 — three policy
+evaluations (**10 bundles**). The v2 frontend adds search, kind filter, sort, a collapsible rule
+reference, copy-command buttons and full policy detail views. It is static only — no wallet, no
+backend, no write endpoints, no transactions; the attestation bundle is an offline receipt, not
+broadcast. The site is deployed by `.github/workflows/pages.yml` from `main`; v2 content appears at
+the live URL after the next Pages deploy. v1 evidence: [`docs/verification/e6-dashboard.md`](docs/verification/e6-dashboard.md).
 
 ## What the scanner checks (source-level, honest scope)
 
-| Rule | Severity | Catches |
+| Rule | Default severity | Catches |
 | --- | --- | --- |
 | `upgrade-unprotected` | high | `update_current_contract` with no `require_auth` in the function body |
 | `auth-removed` | high | an entry point that required auth in the baseline and no longer does |
+| `auth-added` *(v2)* | medium | an entry point that did not require auth in the baseline and now does |
 | `storage-key-drift` | high | `DataKey` variants removed, reordered or inserted mid-list |
-| `entrypoint-removed` | medium | a public entry point deleted in the candidate |
+| `storage-key-type-changed` *(v2)* | high | a `DataKey` variant present in both trees changed payload shape/type |
+| `entrypoint-removed` | medium | a public entry point (or its file) deleted in the candidate |
+| `entrypoint-visibility-changed` *(v2)* | medium | a public entry point that is no longer `pub` in the candidate |
 | `entrypoint-signature-changed` | medium | same entry point, different parameter count |
 | `enum-variant-drift` | medium | any other enum whose variants change incompatibly |
 
 **Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged.
 **Out of scope:** recovering storage layouts from compiled wasm (public interface extraction/diffing
 is available via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
-see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or attestation backend (a **read-only** hosted dashboard now exists at https://soro-merge.github.io/proofgate/ — static page, no backend, no writes; see `docs/verification/e6-dashboard.md`).
+see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or attestation backend (a **read-only** hosted dashboard now exists at https://soro-merge.github.io/proofgate/ — static page, no backend, no writes; see `docs/verification/e6-dashboard.md`), on-chain waiver enforcement and automatic SARIF upload to GitHub code scanning (the action produces `report.sarif`; the caller wires `github/codeql-action/upload-sarif`).
 
 ## Commands
 
 ```bash
-guard scan    --baseline <dir> --candidate <dir> [--out report.json] [--format text|json]
+guard scan    --baseline <dir> --candidate <dir> [--out report.json] [--format text|json|sarif] [--sarif-out report.sarif]
+guard policy check --config <proofgate.json> --baseline <dir> --candidate <dir> \
+              [--baseline-wasm <a> --candidate-wasm <b>] [--format text|json] [--out policy-report.json] [--today YYYY-MM-DD]
 guard attest  --candidate <dir> [--baseline <dir>] --wasm <file> --contract-id <C…> \
               --admin-id <G…> --attester <cli-alias> --registry <C…> [--broadcast]
 guard verify  --receipt <file> --candidate <dir> [--baseline <dir>] --wasm <file>
@@ -107,7 +162,8 @@ guard wasm inspect <file.wasm> [--format text|json] [--out interface.json]
 guard wasm diff    <baseline.wasm> <candidate.wasm> [--format text|json] [--out diff.json]
 ```
 
-Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage or IO error.
+Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage, IO or parse/config error.
+`--out` always writes the JSON report regardless of `--format`; unknown `--format` values exit `2`.
 
 ## Build and test
 
@@ -115,8 +171,8 @@ Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage or IO error.
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo build --release -p guard                       # CLI
-cargo build --release -p registry -p guarded -p candidate --target wasm32v1-none
+cargo build --release -p guard                       # CLI (2.0.0; 52 guard tests)
+cargo build --release -p registry -p registry-timelock -p guarded -p candidate --target wasm32v1-none
 ```
 
 Windows note: this repo builds with the GNU host toolchain (`rustup override set
@@ -124,22 +180,33 @@ stable-x86_64-pc-windows-gnu`) plus MinGW GCC; `rust-toolchain.toml` pins `stabl
 for Linux/macOS/CI. Prebuilt contract wasms are committed under `contracts/prebuilt/`, so the demo never
 compiles a contract.
 
+## Releases
+
+| Tag | Date | Contents |
+| --- | --- | --- |
+| `v1.0.0-hackathon` | 2026-12-18 | First release: contracts, `guard` CLI (scan/attest/verify), composite action, release workflow, testnet evidence, docs. 12 release assets with checksums. |
+| `v1.1.0-hardening` | 2026-12-19 | E1 parser hardening (semicolon trait declarations, doc-comment fences), E2 macOS release smoke tests, hardening CI evidence. |
+| `v2.0.0` | pending tag | The features listed in "What's new in 2.0.0" plus post-1.1 work that ships in this release: delay presets, timelocked attester rotation, `wasm inspect`/`diff`, dashboard v1→v2, narrated demo. Tag pushed after CI green; verification recorded in [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md). |
+
 ## Repository layout
 
 ```
 contracts/registry     on-chain attestation registry (2-of-3 quorum, immutable allowlist)
+contracts/registry-timelock  v2 registry with timelocked attester rotation (testnet-proven)
 contracts/guarded      reference guarded contract v1 (admin + quorum + delay gate)
 contracts/candidate    v2 wasm used for the blocked/allowed upgrade pair
 contracts/prebuilt     committed wasms so judges never compile contracts
-crates/guard           the guard CLI (scan / attest / verify)
+crates/guard           the guard CLI (scan / policy check / attest / verify / wasm)
+examples/policy        example policy configs (strict.json, waiver-demo.json)
 fixtures/              vulnerable, remediated and malformed source pairs
 scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.* / build-site.py (dashboard generator, real guard outputs)
 site/                  static read-only dashboard frontend
-deployments/           recorded testnet deployment (IDs, tx hashes)
+deployments/           recorded testnet deployment (IDs, tx hashes, presets)
 docs/evidence/         the verification guide and every transaction link
+docs/verification/     CI, release, hardening, dashboard and v2 verification evidence
 ```
 
-Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [E6 verification](docs/verification/e6-dashboard.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
+Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [v2 design contract](docs/design/v2-policy-gate.md) · [Changelog](CHANGELOG.md) · [E6 verification](docs/verification/e6-dashboard.md) · [v2 verification](docs/verification/v2-policy-gate.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
 
 All product code in this repository was written inside the Stellar Hacks: Full Orbit window
 (2026-12-16 onward). The independent-check architecture is inspired by our earlier static-analysis

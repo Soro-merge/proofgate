@@ -1,6 +1,6 @@
 {
   "schema_version": "guard-report/1",
-  "tool_version": "0.1.0",
+  "tool_version": "2.0.0",
   "findings": [
     {
       "id": "upgrade-unprotected-1",
@@ -63,5 +63,5 @@
     "files_scanned": 1
   },
   "verdict": "fail",
-  "report_digest": "05b442f7afef9b6f8aa70885a7beff28d5c4a83dbef3fdab4dff9f8303a39add"
+  "report_digest": "d14d520d19f149fa9b8fc8511eb1d9416fec38feecf331bb200b37e5272894d2"
 }

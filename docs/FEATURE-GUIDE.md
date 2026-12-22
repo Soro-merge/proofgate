@@ -1,18 +1,21 @@
 # Proofgate — Feature Guide
 
-Verified against the shipped code, the `v1.0.0-hackathon` release, live testnet
-evidence and GitHub Actions runs on 2026-12-18. Post-v1 additions were verified
-on 2026-12-22: E4 attester rotation, E5 wasm inspect/diff, the E6 read-only
-dashboard and the E8 narrated demo (TTS over real outputs). If a feature is limited or not verified, it is marked here instead of
-being implied.
+Full inventory of what actually ships, grouped by area. Verified against the
+shipped build: `guard` **2.0.0** built from this repository, with real command
+outputs recorded on **2026-12-22** (Windows; commands are cross-platform) —
+see `docs/tour/onboarding.md` for the recorded transcripts. v1 evidence
+(testnet, release assets, dashboards) was verified earlier and is preserved
+where noted. **v2 CI/release verification is pending**; the lead records CI
+run IDs and release status in `docs/verification/v2-policy-gate.md`. Anything
+limited or unverified is marked here instead of being implied.
 
-## 1. On-chain policy contracts
+## 1. On-chain policy contracts (unchanged in v2)
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
 | Attestation registry | Stores passing attestations per `(contract_id, wasm_hash, admin_id)`. Counts only distinct allowlisted attesters; 2-of-3 quorum required to pass. | Deployed on testnet at `CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX`. Inspect with `stellar contract invoke --id CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --source-account <identity> --network testnet -- passing_count --contract_id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --wasm_hash 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 --admin_id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5`. |
 | Immutable allowlist | Registry v1 pins exactly three attester addresses at construction; no admin setter and no rotation. | Inspect `contracts/registry/src/lib.rs`; instantiate your own registry with three keys you choose. |
-| Timelocked attester rotation (v2) | `contracts/registry-timelock`: only current attesters can rotate; 2-of-3 approvals + constructor timelock (`rotation_delay_ledgers`); new sets exclude the guarded contract's admin; a rotated-out key's old receipts stop counting toward quorum. Same gate interface as v1, so the guarded contract is unchanged. | Live testnet proof with rotation delay 30: propose→approve→(apply before delay refused)→apply accepted; evidence `docs/verification/e4-attester-rotation-proof.md`, record `deployments/testnet-rotation-proof.json`. Production value 17280 in `deployments/presets/production.json`. |
+| Timelocked attester rotation (v2 crate) | `contracts/registry-timelock`: only current attesters can rotate; 2-of-3 approvals + constructor timelock (`rotation_delay_ledgers`); new sets exclude the guarded contract's admin; a rotated-out key's old receipts stop counting toward quorum. Same gate interface as v1, so the guarded contract is unchanged. | Live testnet proof with rotation delay 30: propose→approve→(apply before delay refused)→apply accepted; evidence `docs/verification/e4-attester-rotation-proof.md`, record `deployments/testnet-rotation-proof.json`. Production value 17280 in `deployments/presets/production.json`. |
 | Self-attestation rejected | `attest()` asserts `attester != admin_id`, so the contract's own admin cannot satisfy a quorum for itself. | Attempting attestation with the admin key fails in simulation (`UnreachableCodeReached`); see `docs/evidence/testnet.md`. |
 | Non-allowlisted attester rejected | Only the three pinned keys can attest. | Attempting attestation with any other key fails in simulation. |
 | Review delay enforced | Registry returns the ledger where the quorum formed; the guarded contract refuses `upgrade()` until `current_ledger >= quorum_ledger + delay`. | Spike deployment returns `1`. Production preset (`deployments/presets/production.json`) sets `17280` ledgers (~24h); a live testnet proof with `60` ledgers showed upgrade refused before, accepted after: `docs/verification/e3-testnet-delay-proof.md`, deployment `CALBINRGMOEVMCULS375X7UUD5MLYG44SPH5CWR7ZX7OVHJEW262QIQW` (`delay_ledgers()` = `60`, now version `2`). |
@@ -21,123 +24,332 @@ being implied.
 | Candidate v2 artifact | Second contract wasm used for the blocked/allowed upgrade demonstration; its hash is the attested artifact. | Wasm is committed at `contracts/prebuilt/candidate.wasm`; SHA-256 `69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51`. |
 
 Limits: registry v1's allowlist stays immutable (rotation exists only in the v2
-`registry-timelock` crate); the submitted spike deployment keeps its 1-ledger delay
-(a production preset and live 60-ledger testnet proof exist — see section 1). Both are
-documented, not hidden.
+`registry-timelock` crate); the submitted spike deployment keeps its 1-ledger
+delay (a production preset and live 60-ledger testnet proof exist — see
+section 1). Both are documented, not hidden. v2.0 changes **no** contract code
+and **no** prebuilt wasm.
 
-## 2. `guard` command-line tool
+## 2. `guard` CLI — global
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
-| `guard scan` | Diffs baseline vs candidate Soroban source and reports upgrade hazards. Optional `--baseline`: without it only candidate-only checks (unprotected upgrade) run; all diff rules are skipped. `--out <file>` also writes JSON; `--format text|json` selects stdout format (default `text`). | `guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate` → exit `1`, 6 findings. `guard scan --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate` → exit `0`, 0 findings. |
-| Rule `upgrade-unprotected` (high) | Flags `update_current_contract` in a function with no `require_auth` in its body. | Shown in the vulnerable fixture at `src/lib.rs:24`. |
-| Rule `auth-removed` (high) | Flags an entry point that required auth in the baseline and no longer does. | Shows `upgrade` and `pay` in the vulnerable fixture. |
-| Rule `storage-key-drift` (high) | Flags `DataKey` enum variants removed, reordered or inserted mid-list. | Shows `[Admin, Registry, Delay]` → `[Registry, Admin, Delay]` in the vulnerable fixture. |
-| Rule `entrypoint-removed` (medium) | Flags a public entry point deleted from the candidate. `__constructor` is ignored because constructors are not run during upgrades. | Shows `balance` removed in the vulnerable fixture. |
-| Rule `entrypoint-signature-changed` (medium) | Flags an entry point whose parameter count changed. | Shows `pay` (3 → 2 params) in the fixture and OpenZeppelin `set_score` (3 → 4 params) in the real scan. |
-| Rule `enum-variant-drift` (medium) | Flags non-`DataKey` enums whose variants change incompatibly. Appending variants at the end is allowed. | Covered by unit tests. |
-| Deterministic report digest | Findings are sorted; paths/timestamps are excluded; the digest is stable across repeated runs. | `guard scan ... --format json`; compare `.report_digest` in two runs. |
-| Exit codes | `0` pass/verified, `1` findings or mismatch, `2` usage/IO/parse error. | Script against them; CI demo asserts exit codes. |
-| `guard attest` | Scans source, hashes the wasm, writes a receipt JSON (`wasm_hash`, `report_digest`, `verdict`, severity counts, `tool_version`, invocation command). Offline by default. | `guard attest --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm --contract-id <C...> --admin-id <G...> --attester <alias> --registry <C...> --out out/receipt.json`. |
+| Version | Prints `guard <version>`; the shipped build is `2.0.0`. | `guard --version` → `guard 2.0.0` (exit `0`). |
+| Exit codes | `0` pass/verified, `1` findings or mismatch (including policy `fail` and wasm-diff `fail`), `2` usage, IO, parse or invalid-config error. Errors print `guard: error: <message>` on stderr, never a panic. | Script against them; the CI smoke checks and the demo assert them. |
+| Subcommands | `scan`, `policy check`, `attest`, `verify`, `wasm inspect`, `wasm diff`. | `guard --help` lists them. |
+
+Report digests bind `tool_version`: a 2.0.0 scan digest differs from the same
+scan under a 1.x binary, and v1 receipts verify with a v1 binary, not v2.
+Intended and documented (`docs/design/v2-policy-gate.md` §1).
+
+## 3. `guard scan`
+
+```
+guard scan --candidate <dir> [--baseline <dir>] [--out <report.json>]
+           [--format text|json|sarif] [--sarif-out <report.sarif>]
+```
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| `--candidate` (required) | The tree being upgraded to. Must be a directory containing `.rs` files. | `guard scan --candidate fixtures/vulnerable/candidate`. |
+| `--baseline` (optional) | When given, diff rules run; without it only candidate-only checks (unprotected upgrade) run. | Compare two fixture trees as above. |
+| `--format` | stdout format: `text` (default), `json`, or `sarif`. Unknown values are a usage error (exit `2`). | `--format json` prints the `guard-report/1` document. |
+| `--out` | Always writes the JSON report (`guard-report/1`), independent of `--format`; prints `report written to <path>` on stderr. | `--out report.json`. |
+| `--sarif-out` | Writes the SARIF 2.1.0 document to a file (rendered whenever `--format sarif` or `--sarif-out` is set); prints `sarif written to <path>` on stderr. | `--format sarif --sarif-out report.sarif`. |
+| Report digest | Findings sorted by `(rule, file, line, id)`; no timestamps or absolute paths; `report_digest` is a SHA-256 over the canonical report, stable across repeated runs of the same tool version. | Recorded 2026-12-22: vulnerable pair `d14d520d19f149fa9b8fc8511eb1d9416fec38feecf331bb200b37e5272894d2` (exit `1`), remediated pair `bc300c4e2289f82bbf7192c3468c99bb08d2cffd8d3b8f30fbbaeac7b531fec2` (exit `0`). |
+| Verdict | `fail` when any high-severity finding exists, else `pass` (scan-level; the policy gate applies its own threshold). | First text line: `guard 2.0.0 | 1 file(s) | high=4 medium=2 low=0 | verdict=fail`. |
+
+### Rule catalogue (9 rules, exact default severities)
+
+Descriptions and default severities come from the SARIF rule metadata
+(`crates/guard/src/sarif.rs`); detection logic is in `crates/guard/src/scan.rs`.
+Order below is the SARIF catalogue order (index = `ruleIndex`).
+
+| # | Rule id | Default severity | What it detects |
+| --- | --- | --- | --- |
+| 0 | `upgrade-unprotected` | high | `update_current_contract` is called inside a function body that contains no `require_auth`; anyone could replace the contract wasm. |
+| 1 | `auth-removed` | high | A public entry point required `require_auth` in the baseline and no longer does. |
+| 2 | `auth-added` *(v2)* | medium | A public entry point did not require `require_auth` in the baseline and now does; callers that do not sign will fail. |
+| 3 | `storage-key-drift` | high | `DataKey` variants were removed, reordered or inserted mid-list, so stored discriminants no longer line up. |
+| 4 | `storage-key-type-changed` *(v2)* | high | A `DataKey` variant present in both trees changed its payload shape or type (e.g. `Foo` → `Foo(u64)`, `Foo(u64)` → `Foo(u32)`, tuple → struct); stored values may no longer decode. |
+| 5 | `entrypoint-removed` | medium | A public entry point present in the baseline was removed, or its file was deleted, breaking existing callers. `__constructor` is excluded. |
+| 6 | `entrypoint-visibility-changed` *(v2)* | medium | A public entry point exists in the candidate but is no longer `pub`. |
+| 7 | `entrypoint-signature-changed` | medium | A public entry point parameter count changed between the baseline and the candidate. |
+| 8 | `enum-variant-drift` | medium | A non-`DataKey` enum had variants removed, reordered or inserted mid-list. |
+
+Deliberately compatible (never flagged): new entry points, and enum variants
+appended at the end. Variant payload normalisation strips attributes/comments,
+removes whitespace and the trailing comma; enum body splitting respects nested
+`<>`, `()`, `{}`. Existing v1 fixture outputs are unchanged: the vulnerable
+pair still yields exactly the same 6 findings (4 high, 2 medium).
+
+Malformed input handling: parser errors return `guard: error: ...`, exit `2`,
+no panic (e.g. `fixtures/malformed`; reproduced in
+`docs/verification/sabotage-windows.md` and unit tests).
+
+## 4. SARIF 2.1.0 output
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| Document shape | `"$schema": "https://json.schemastore.org/sarif-2.1.0.json"`, `"version": "2.1.0"`, one run with `tool.driver` (`name: "Proofgate guard"`, `version: <tool version>`, `informationUri: https://github.com/Soro-merge/proofgate`) and `automationDetails.id: "guard-scan/"`. | `guard scan … --format sarif` (printed) or `--sarif-out <file>` (written). Recorded 2026-12-22 on the vulnerable pair: 9 rules, 6 results, exit `1`. |
+| Rule metadata | All 9 rule ids in catalogue order, each with `id`, `name`, `shortDescription`, `fullDescription`, `helpUri` (this guide), `defaultConfiguration.level` and `properties.tags: ["security", "soroban-upgrade"]`. | Visible in the document; asserted by `crates/guard/src/sarif.rs` tests and the CI smoke check (`rules|length == 9`). |
+| Results | `ruleId`, `ruleIndex` (index into the rules array), `level`, `message.text`, `locations[0].physicalLocation` (`artifactLocation.uri` relative path + `region.startLine`), `partialFingerprints["proofgateFindingId/v1"]`, `properties` (`findingId`, `severity`, `function` omitted when absent). | Recorded result order on the vulnerable pair: `auth-removed-1` (idx 1, error), `auth-removed-2` (idx 1, error), `entrypoint-removed-1` (idx 5, warning), `entrypoint-signature-changed-1` (idx 7, warning), `storage-key-drift-1` (idx 3, error), `upgrade-unprotected-1` (idx 0, error). |
+| Severity mapping | `high` → `error`, `medium` → `warning`, `low` → `note`. | `level_for()` in `crates/guard/src/sarif.rs`; unit-tested. |
+| Sorting & determinism | Results sorted by `(rule, file, line, id)`; no timestamps, no absolute paths, no machine-specific data; repeated runs produce identical bytes. | Unit tests in `crates/guard/src/sarif.rs`; `scripts/build-site.py` re-checks structure on every dashboard build. |
+| Not auto-uploaded | The composite action produces `report.sarif` but does **not** upload it to GitHub code scanning. Wiring `github/codeql-action/upload-sarif` is left to the caller (design doc §7). | In your workflow: `uses: github/codeql-action/upload-sarif` with the action's `sarif-path` output. |
+
+## 5. `guard policy check` (v2)
+
+```
+guard policy check --config <proofgate.json> --candidate <dir> [--baseline <dir>]
+                   [--baseline-wasm <a.wasm> --candidate-wasm <b.wasm>]
+                   [--format text|json] [--out <policy-report.json>]
+                   [--today YYYY-MM-DD]
+```
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| `--config` (required) | Path to a `proofgate-policy/1` JSON config. | `--config examples/policy/strict.json`. |
+| `--candidate` (required) / `--baseline` (optional) | Source trees, same semantics as `guard scan`. | As in the scan step. |
+| `--baseline-wasm` / `--candidate-wasm` | Optional wasm interface gate; **must be given together** (one side alone → exit `2`). Runs `wasm::diff`; changes with severity ≥ `wasm.fail_on` fail the gate. | `--baseline-wasm contracts/prebuilt/guarded.wasm --candidate-wasm contracts/prebuilt/candidate.wasm`. |
+| `--format` | `text` (default) or `json`. Unknown → exit `2`. | Text ends with `policy_digest: <hex>` and `verdict: pass|fail`. |
+| `--out` | Always writes the JSON policy report regardless of `--format`; prints `policy report written to <path>` on stderr. | `--out policy-report.json`. |
+| `--today` | Evaluation date used **only** for waiver expiry; must be a real calendar date `YYYY-MM-DD`; default is the current UTC date. | `--today 2026-12-22` for reproducible CI/dashboard runs. |
+| Exit codes | `0` pass, `1` fail, `2` usage/IO/config error. | Recorded 2026-12-22: strict on vulnerable `1`, strict on remediated + wasm `0`, waiver demo `1`. |
+
+### Policy config — `proofgate-policy/1`
+
+Reference: `examples/policy/strict.json` and `examples/policy/waiver-demo.json`.
+
+| Field | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `schema_version` | yes | — | Must be exactly `proofgate-policy/1`. |
+| `fail_on` | no | `high` | Finding threshold: `low`, `medium` or `high`. |
+| `rules` | no | `{}` | Map of rule id → `off`, `low`, `medium` or `high`. Keys must be one of the 9 rule ids. `off` moves findings to `ignored`; a severity replaces the finding's severity (finding `id` unchanged). |
+| `wasm.fail_on` | no | `high` | Wasm change threshold when the wasm gate is used. |
+| `waivers[]` | no | `[]` | Each entry requires `rule` (known rule id), `file` (relative path as printed by the scanner) and `reason` (non-empty string); optional `function` (string), `line` (positive integer), `expires` (`YYYY-MM-DD` real calendar date). |
+
+Unknown fields are rejected at every level (`deny_unknown_fields`). Validation
+errors → exit `2` with a clear message, never a panic: bad schema version, bad
+`fail_on`, unknown rule id, invalid severity, empty `reason`/`file`, `line: 0`,
+invalid `expires`, unpaired wasm paths, invalid `--today`. Config files must be
+UTF-8 **without BOM** (a BOM fails JSON parsing with exit `2` — recorded
+2026-12-22; watch out for Windows editors that add one).
+
+Evaluation order:
+
+1. Run `scan::scan(baseline, candidate)` → raw report.
+2. Apply `rules`: `off` → `scan.ignored` (reason `rule disabled by policy`);
+   severity value → replaces the finding's severity.
+3. Apply `waivers` in list order to the remaining findings. A waiver matches
+   when `rule` and `file` equal the finding's and, if present, `function`/`line`
+   equal. `expires < evaluated_on` (string comparison of `YYYY-MM-DD`) is
+   **expired** and never matches. The first matching active waiver moves the
+   finding to `scan.waived` with `waiver_index`, `reason`, `expires`. Waivers
+   that matched nothing → `unused_waivers`; expired ones → `expired_waivers`.
+4. If both wasm paths are given, run `wasm::diff`; changes ≥ `wasm.fail_on` fail.
+5. Verdict `fail` if any effective finding has severity ≥ `fail_on`, or the
+   wasm gate fails; otherwise `pass`.
+
+### Policy report — `proofgate-policy-report/1`
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version`, `tool_version`, `policy_schema_version` | Always `proofgate-policy-report/1`, the CLI version (`2.0.0`), `proofgate-policy/1`. |
+| `evaluated_on` | The date used for waiver expiry (`--today` or current UTC). |
+| `policy_digest` | SHA-256 of canonical JSON over `schema_version`, `tool_version`, `policy_schema_version`, `fail_on`, `wasm_fail_on`, effective `findings`, `waived`, `ignored`, `wasm`, `verdict`. **Excludes `evaluated_on`**: the same outcome digests identically on any day; expiring a waiver changes the outcome and therefore the digest. Recorded 2026-12-22: strict/vulnerable `ef17f7e1…7d0`, strict/remediated+wasm `beb200d0…d00`, waiver-demo (active) `b95752cd…7ff`, waiver-demo (expired, same outcome as strict) `ef17f7e1…7d0`. |
+| `verdict`, `fail_on`, `wasm_fail_on` | `pass`/`fail` and the effective thresholds. |
+| `counts` | `high`, `medium`, `low` (effective findings), `waived`, `ignored`, `wasm_high`, `wasm_medium`, `wasm_low`. |
+| `scan` | `report_digest` (raw scan report digest), `scan_verdict` (raw scan verdict), `findings` (effective, sorted), `waived[]` (`finding`, `waiver_index`, `reason`, `expires` or null), `ignored[]` (`finding`, `reason`). Sorted by `(rule, file, line, id)`. |
+| `wasm` | `null`, or the full `wasm::diff` JSON (`schema_version`, `tool_version`, `baseline_sha256`, `candidate_sha256`, `changes`, `verdict`). |
+| `unused_waivers[]`, `expired_waivers[]` | `waiver_index`, `rule`, `file`, `expires` (or null). |
+| `failures[]` | Human-readable strings, empty on pass, e.g. `"6 finding(s) at or above fail_on=medium"`, `"2 wasm change(s) at or above wasm fail_on=high"`. |
+
+Recorded text output (2026-12-22, waiver demo, `--today 2026-12-22`):
+`counts: high=3 medium=2 low=0 waived=1 ignored=0 …`, one `waived:` line with
+reason and expiry, `failures: - 5 finding(s) at or above fail_on=medium`,
+`verdict: fail`, exit `1`. With `--today 2028-01-01` the waiver expires:
+`expired_waiver: #0 upgrade-unprotected src/lib.rs (expired 2027-12-31)`,
+6 effective findings, same digest as the strict policy.
+
+Limits: waivers are a local/CI policy feature; there is no on-chain waiver
+enforcement (the registry still enforces quorum + delay on whatever receipt is
+submitted). `--today` affects only waiver expiry; it is excluded from the
+digest by design.
+
+## 6. `guard attest` / `guard verify`
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| `guard attest` | Scans source, hashes the wasm, writes a receipt JSON. Offline by default. | `guard attest --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm --contract-id <C…> --admin-id <G…> --attester <alias> --registry <C…> [--out out/receipt.json]`. |
+| Receipt schema | `schema_version`, `network`, `registry`, `contract_id`, `admin_id`, `wasm_hash`, `report_digest`, `tool_binary_hash`, `tool_version`, `severity_counts {high, medium, low}`, `verdict`, `invoke_command` (the exact stellar CLI command that publishes it). | Recorded 2026-12-22: `wasm_hash: 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51`, `tool_version: 2.0.0`, exit `0`, `(offline: not broadcast; re-run with --broadcast to publish)`. |
 | Live broadcast | `--broadcast` resolves the attester alias through the Stellar CLI (`stellar keys address`) and invokes `attest` on the registry. | Add `--broadcast`. Requires Stellar CLI on PATH and a configured identity. One real broadcast is recorded: tx `1a0133b1d3b10f5a2c37560298b9785e6ae5fae9ac9b02e9bb18e1c28e6d0d6e`. |
-| `guard verify` | Recomputes scan digest, wasm SHA-256, verdict, severity counts and tool version from current source + wasm and compares every field to the receipt. Fails on any mismatch. | `guard verify --receipt out/receipt.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm` → `VERIFIED...`, exit `0`; tampered digest gives `MISMATCH report_digest`, exit `1`. |
-| `guard wasm inspect` | Decodes the compiled wasm's `contractspecv0` (exported functions, public structs/unions/enums/error enums/events, docs) and `contractmetav0`/`contractenvmetav0` metadata. Also lists heuristic `storage_key_candidates` (names only, from pooled data-section literals — not a layout). `--out <file>` writes the JSON record; `--format json` prints it. | `guard wasm inspect fixtures/wasm-spec-probe/probe.wasm` → 5 functions, struct `Record`, union `Choice`, enum `Mode`, error enum `Fail`, event `Transfer`; `guard wasm inspect contracts/prebuilt/registry-timelock.wasm` → 11 functions + `RotationRequest`. |
-| `guard wasm diff` | Compares the exported interface of two compiled wasms (doc strings and `__constructor` changes ignored). High (`fail`, exit `1`): `wasm-entrypoint-removed`, `wasm-entrypoint-signature-changed`, `wasm-type-removed`, `wasm-type-changed`, `wasm-event-removed`, `wasm-event-changed`. Low (compatible): added entry points/types/events, and `wasm-type-extended` (enum case appended at the end). | `guard wasm diff contracts/prebuilt/guarded.wasm contracts/prebuilt/candidate.wasm` → `verdict=pass | changes=0` (doc-only difference). `guard wasm diff contracts/prebuilt/registry.wasm contracts/prebuilt/registry-timelock.wasm` → `pass`, 7 low additions; reversing the pair → `fail`, 7 high removals. |
-| Malformed input handling | Parser errors return `guard: error: ...`, exit `2`, no panic. Bad wasm input (non-wasm, truncated section, unknown spec discriminant, missing `contractspecv0`) is a controlled error too. | Reproduced in `docs/verification/sabotage-windows.md` and unit tests in `crates/guard/src/wasm.rs`. |
+| `guard verify` | Recomputes scan digest, wasm SHA-256, verdict, severity counts and tool version from current source + wasm and compares every field to the receipt. Fails on any mismatch. | `guard verify --receipt out/receipt.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm` → seven `MATCH` lines + `VERIFIED: every field in the receipt recomputes from the current source and wasm`, exit `0` (recorded 2026-12-22). Tampered digest → `MISMATCH report_digest`, exit `1`. |
+| Defaults | `--network testnet`, `--out out/receipt.json`. | Override with flags. |
 
-Limits: source scanning (`guard scan`) is source-level only; `guard wasm inspect`/`diff` cover the exported interface only. Storage layouts are **not** recovered from wasm: the internal storage-key enum is not in the spec, its discriminants and value types are erased, and data-section strings are pooled without boundaries (see `docs/research/wasm-storage-layout.md`).
-Semicolon-terminated trait method declarations (e.g. `fn upgrade();` in a `trait`) are now
-handled correctly. The OpenZeppelin `packages/contract-utils/src/upgradeable/mod.rs` file
-(which contains both a trait declaration and doc-comment code fences) no longer triggers a
-parse error with the E1 fix; the pinned directory scan now completes and reports one
-true-positive high finding in OZ's own auth-less low-level `upgrade` helper (`storage.rs:54`).
-See `docs/field-reports/real-scans.md` and `docs/verification/e1-e2-hardening.md` for the
-verified before/after.
-
-## 3. One-command demo
+## 7. `guard wasm inspect` / `guard wasm diff`
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
-| Offline replay demo | Runs six stages locally: vulnerable scan (fail), remediated scan (pass), receipt, recompute verification, tampered-receipt rejection, testnet evidence printout. Uses `bin/guard` / `bin/guard.exe` if present, otherwise falls back to `cargo run -p guard` (requires Rust). | `bash scripts/demo.sh` or `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1`. |
-| Real-output clip | MP4 and GIF rendered from the actual Windows clean-clone terminal log (9 frames, not a narrated screen recording). | Open `docs/media/proofgate-demo.mp4` or `.gif`; regenerate with `python scripts/render-demo-media.py`. |
-| Narrated demo (post-v1 E8) | 92.1 s MP4, H.264 1280×720 + AAC, built from real recorded outputs: nine slides re-rendered from captured `guard` stdout plus crops of the real dashboard screenshots, with synthetic Windows SAPI (Zira) narration. Every slide carries the footer `TTS narration · real recorded outputs · no mainnet`. Not a live screen capture and not a human voice; the silent clip above is unchanged. | Open `docs/media/proofgate-demo-narrated.mp4`; script, timings, exact commands and production notes in `docs/media/proofgate-demo-narration.md`. |
-| Live demo mode | Runs the offline stages, then broadcasts a fresh attestation from the `guard-attester3` identity. | `bash scripts/demo.sh --live` (or `demo.ps1 -Live`). Requires Stellar CLI and that local identity; otherwise exits `2` with a clear message. |
-| Blocked-upgrade reproducer | Calls guarded `upgrade` with an unattested wasm hash and confirms the simulation rejects it; read-only, nothing is submitted. | `bash scripts/reproduce-blocked-upgrade.sh` or `powershell -ExecutionPolicy Bypass -File scripts/reproduce-blocked-upgrade.ps1`. Requires Stellar CLI and a funded `guard-admin` testnet identity for the `--source-account` lookup; expected exit wrapper `0` with "RESULT: upgrade rejected as expected". |
+| `guard wasm inspect` | Decodes the compiled wasm's `contractspecv0` (exported functions, public structs/unions/enums/error enums/events, docs) and `contractmetav0`/`contractenvmetav0` metadata. Also lists heuristic `storage_key_candidates` (names only, from pooled data-section literals — not a layout). `--format text|json` (default text); unknown format → exit `2`; `--out <file>` also writes the JSON record. | Recorded 2026-12-22: `guard wasm inspect fixtures/wasm-spec-probe/probe.wasm` → `sha256=c6555c01…7bfb`, 2763 bytes, 5 functions, struct `Record`, union `Choice`, enum `Mode`, error enum `Fail`, event `Transfer`, exit `0`. |
+| `guard wasm diff` | Compares the exported interface of two compiled wasms (doc strings and `__constructor` changes ignored). High (`fail`, exit `1`): `wasm-entrypoint-removed`, `wasm-entrypoint-signature-changed`, `wasm-type-removed`, `wasm-type-changed`, `wasm-event-removed`, `wasm-event-changed`. Low (compatible): added entry points/types/events, and `wasm-type-extended` (enum case appended at the end). `--format text|json` (default text); unknown format → exit `2`; `--out <file>` writes the JSON record. | Recorded 2026-12-22: `registry.wasm` → `registry-timelock.wasm` = `verdict=pass | changes=7` (six low additions + `RotationRequest`), exit `0`; reverse = `fail`, 7 high, exit `1`; `guarded.wasm` → `candidate.wasm` = `pass`, 0 changes (doc-only). |
+| Limitation | Public-interface only. Storage layouts are **not** recovered: the storage-key enum is not in the spec, discriminants/value types are erased, data-section strings are pooled without boundaries (`docs/research/wasm-storage-layout.md`). | Stated on every wasm bundle in the dashboard too. |
 
-## 4. GitHub composite action (`.github/actions/proofgate`)
+## 8. GitHub composite action v2 (`.github/actions/proofgate`)
+
+The action scans, always writes SARIF, and — when given a policy `config` —
+runs the policy gate and enforces its verdict.
+
+### Inputs
+
+| Input | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `path` | yes | `.` | Baseline source directory. |
+| `candidate-path` | yes | — | Candidate source directory. |
+| `wasm` | no | `""` | Candidate wasm (attestation set). |
+| `contract-id` | no | `""` | Guarded contract ID (attestation set). |
+| `admin-id` | no | `""` | Guarded contract admin (attestation set). |
+| `attester` | no | `""` | Stellar CLI identity alias (attestation set). |
+| `registry` | no | `""` | Registry contract ID (attestation set). |
+| `network` | no | `testnet` | Network recorded in the receipt. |
+| `binary` | no | `""` | Local guard binary; when empty the action downloads `guard-linux-x86_64` + `.sha256` from the `version` release and verifies with `sha256sum -c` (Linux only for the download path). |
+| `version` | no | `latest` | Release tag to download when no binary is provided. |
+| `artifact-name` | no | `proofgate-report` | Prefix for uploaded artifacts. |
+| `config` *(v2)* | no | `""` | Path to a `proofgate-policy/1` JSON; enables the policy gate. |
+| `baseline-wasm` *(v2)* | no | `""` | Baseline wasm for the policy wasm gate; requires `candidate-wasm`. |
+| `candidate-wasm` *(v2)* | no | `""` | Candidate wasm for the policy wasm gate; requires `baseline-wasm`. |
+
+### Outputs
+
+| Output | Meaning |
+| --- | --- |
+| `verdict` | Scan verdict (`pass`/`fail`). |
+| `report-path` | Path to `report.json`. |
+| `report-digest` | Deterministic scan report digest. |
+| `exit-code` | `guard scan` exit code (0/1). |
+| `receipt-path` | Path to the attestation receipt (empty without the five attestation inputs). |
+| `sarif-path` *(v2)* | Path to `report.sarif` (always produced). |
+| `policy-verdict` *(v2)* | Policy verdict (empty without `config`). |
+| `policy-digest` *(v2)* | Policy report digest (empty without `config`). |
+| `policy-report-path` *(v2)* | Path to `policy-report.json` (empty without `config`). |
+| `policy-exit-code` *(v2)* | `guard policy check` exit code (empty without `config`). |
+
+### Behaviour
+
+| Feature | What it does |
+| --- | --- |
+| Scan step | Runs `guard scan --out report.json --format json`; fails with exit `2` on an empty report or an unexpected exit code. |
+| SARIF step *(v2)* | Always runs `guard scan --format sarif --sarif-out report.sarif`; fails on empty SARIF or unexpected exit code. |
+| Annotations | Emits GitHub annotations per finding: high → `::error`, medium → `::warning`, low → `::notice`, with file and line. |
+| Attestation | When all five attestation inputs are set, builds an **offline** receipt (`receipt.json`), exposes `receipt-path`, uploads `<artifact-name>-receipt`. The action never broadcasts. |
+| Policy gate *(v2)* | When `config` is set, runs `guard policy check --config … --format json --out policy-report.json` (with the wasm pair when both wasm inputs are set); passing only one wasm input fails with `::error` and exit `2`. Prints `.failures[]` and records the policy outputs. |
+| Artifacts | `<artifact-name>`: `report.json` + `report.sarif` (30-day retention); `<artifact-name>-receipt`: `receipt.json`; `<artifact-name>-policy`: `policy-report.json`. All uploaded `always()` when produced. |
+| Enforcement | Final steps exit `1` when the scan exit code is not `0` or the policy exit code is not `0`, with `::error` messages pointing at the artifacts. |
+
+Limits: the action shell steps use bash and `jq` (present on GitHub-hosted
+Ubuntu runners); Windows/macOS runners are not supported by the action wrapper.
+The action does not broadcast on-chain and does not upload SARIF to GitHub code
+scanning (caller's job). **Live-run verification of the v2 action on
+GitHub-hosted runners is pending**; the lead records CI run IDs in
+`docs/verification/v2-policy-gate.md`. The v1 action behaviour (scan, receipt,
+annotations, enforcement) was verified in `Proofgate Demo` runs — see
+`docs/verification/ci-and-release.md`.
+
+## 9. CI, release and Pages workflows
+
+| Workflow | What it does |
+| --- | --- |
+| `ci.yml` | On push/PR: `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`, installs pinned Stellar CLI 30.1.0 (prebuilt, SHA-256 checked), builds all four contracts (registry, registry-timelock, guarded, candidate), builds the CLI, runs **policy gate and SARIF smoke checks** (strict/vulnerable → exit 1, verdict `fail`, 6 findings; strict/remediated + wasm → exit 0, pass, 0 findings, wasm pass 0 changes; waiver-demo → exit 1, 1 waived, 5 findings; SARIF on vulnerable → version 2.1.0, 9 rules, 6 results), builds the dashboard site (`build-site.py`, which itself asserts every bundle), runs the offline demo twice (prebuilt binary + clean `cargo run` fallback), and syntax-checks the blocked-upgrade reproducer. |
+| `proofgate-demo.yml` | On push/PR to `main`: expected-fail consumer check (`examples/consumer` vs `fixed`, exit 1), expected-pass check (exit 0), and six composite-action jobs: local pass, local fail (`continue-on-error`), offline attestation, downloaded release binary, **policy pass + SARIF** (asserts `policy-verdict`/`policy-exit-code`/`policy-digest`/`sarif-path` and artifact contents), **policy fail** (remediated source pair + breaking wasm diff `registry-timelock.wasm` → `registry.wasm`: scan passes, so only the policy gate fails the action; asserts action failure, `policy-verdict=fail`, `policy-exit-code=1`, 0 scan findings, wasm `fail` with 7 changes, 0 SARIF results). |
+| `release.yml` | On `v*` tags: builds Linux x86_64, macOS Intel (`macos-15-intel`), macOS Apple Silicon (`macos-15`), Windows x86_64 CLI binaries with `.sha256` files; macOS jobs smoke-test the binary (`--version`, remediated scan exit 0, vulnerable scan exit 1); a `wasms` job packages the three prebuilt wasms + `SHA256SUMS.txt`. `v1.0.0-hackathon` produced 12 assets (verified); the `v2.0.0` release run is pending and recorded by the lead. |
+| `pages.yml` | On push to `main` touching `site/**`, `scripts/build-site.py`, `fixtures/**`, `contracts/prebuilt/**`, `examples/policy/**` or the workflow itself (plus manual dispatch): builds the CLI, runs `build-site.py` with `GITHUB_SHA`, deploys `public/` to GitHub Pages. This is how the live dashboard gets v2 content — after merge to `main`. |
+
+## 10. Read-only hosted dashboard v2
+
+Static GitHub Pages site at https://soro-merge.github.io/proofgate/ — generated
+by `scripts/build-site.py` from real `guard` runs, deployed by `pages.yml` from
+`main`. **The live URL shows v2 content only after the next Pages deploy** (the
+v1 site with 7 bundles is what is live at the time of writing). No backend, no
+write endpoints, no wallet, no transactions; CSP `default-src 'self';
+img-src 'self' data:`; no inline scripts. All frontend behaviours below were
+verified against `site/index.html` and `site/app.js` in this repository on
+2026-12-22; live-site verification of the v2 deploy is pending with the lead.
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
-| Scan with downloaded binary | If `binary` is empty, downloads `guard-linux-x86_64` and its `.sha256` from the `version` release (default `latest`), verifies the checksum with `sha256sum -c`, and runs the scan. Linux only for the download path. | `uses: Soro-merge/proofgate/.github/actions/proofgate@v1.0.0-hackathon` with `path` and `candidate-path`. |
-| Scan with local binary | If `binary` is supplied, copies it to `./guard` and runs it; no download. | Set `binary: target/release/guard` (or another executable path). |
-| Outputs | `verdict`, `report-path`, `report-digest`, `exit-code`, `receipt-path`. Always writes `report.json` and uploads it as an artifact named by `artifact-name` (default `proofgate-report`, 30-day retention) when a report exists. | Read `${{ steps.<id>.outputs.verdict }}` and `exit-code` in later steps. |
-| Finding annotations | Emits GitHub workflow annotations: high → `::error`, medium → `::warning`, low → `::notice` with file and line. | Visible in the Actions run annotations panel (verified in `Proofgate Demo` #6). |
-| Gate enforcement | After annotations and artifact upload, a failing verdict fails the action with an explicit error. | Use as a required CI step; it exits `1` on findings. |
-| Optional attestation inputs | When `wasm`, `contract-id`, `admin-id`, `attester`, and `registry` are all provided, builds an offline receipt, exposes `receipt-path`, and uploads `<artifact-name>-receipt` (30-day retention). `network` defaults to `testnet`. | Provide all five inputs; `broadcast` is not performed by the action (offline receipt only). |
-| Verified runs | Tested on Ubuntu in `Proofgate Demo`: pass path, fail path with `continue-on-error`, offline attestation with receipt binding, and no-binary download path. | See `docs/verification/ci-and-release.md`. |
+| Manifest | `proofgate-dashboard/2`: `tool_version`, `guard_binary_sha256`, `source_commit`, `bundles[]` (id, title, kind, summary, notes, commands, artifacts with role/label/path/sha256/bytes, results with exit codes). | `public/data/manifest.json` after a build; recorded 2026-12-22: schema `proofgate-dashboard/2`, tool `2.0.0`, 10 bundles. |
+| 10 bundles | `vulnerable-fixture` (scan, exit 1), `remediated-fixture` (scan, exit 0), `remediated-attestation` (offline attest + verify, 0/0), `tampered-receipt` (verify-mismatch, exit 1), `wasm-registry-upgrade` (diff, pass, 7 low), `wasm-guarded-doc-only` (diff, pass, 0), `wasm-registry-downgrade` (diff, fail, 7 high), `policy-strict-vulnerable` (policy, fail, 6 findings), `policy-remediated-pass` (policy + wasm gate, pass, 0/0), `policy-waiver-demo` (policy, fail, 1 waived + 5 findings). Scan bundles also carry `report.sarif`. | Browse cards or hash links, e.g. `#/policy-strict-vulnerable`. |
+| Home: search | Search box matches title, id and summary (case-insensitive substring). | Type in "Search bundles" (placeholder "Title, id, or summary"). |
+| Home: kind filter + sort | Kind dropdown (All kinds + the five kinds); sort: Default order / Title A–Z / Kind. | Dropdowns in the filter toolbar. |
+| Home: live count, empty state, clear | "Showing N of M bundles" updates as you filter (`role=status`); "No bundles match these filters." empty state; "Clear filters" button resets and refocuses search. | Visible on the home view. |
+| Home: rule reference | Collapsible "Rule reference" table: all 9 rules with default-severity badges and one-line descriptions (static `RULE_CATALOGUE` array at the top of `site/app.js`, in SARIF catalogue order). | Expand the `<details>` element on the home view. |
+| Bundle cards | Cards show kind, title, summary and an asynchronously hydrated verdict loaded from each bundle's artifacts; verdict load failures surface as an alert banner. | Click a card or open its hash route. |
+| Detail: commands + copy | Reproducible commands per bundle, each with a Copy button ("Copy" → "Copied"/"Copy failed", with a clipboard fallback). | Click Copy next to a command. |
+| Detail: artifacts | Artifact list with human role labels, including `SARIF 2.1.0`, `Policy report (JSON)`, `Policy config (JSON)`, plus report/receipt/verify/diff labels; each artifact shows sha256 and size from the manifest. | Open a bundle and scroll to artifacts. |
+| Detail: scan view | Verdict, severity stats, findings table, report digest, SARIF artifact. | `#/vulnerable-fixture`. |
+| Detail: attestation / verify-mismatch views | Receipt fields (wasm hash, report digest, tool binary hash, severity counts), verification log; the tampered bundle shows the rejection. | `#/remediated-attestation`, `#/tampered-receipt`. |
+| Detail: wasm-diff view | Verdict bar, baseline/candidate hashes, changes table with severity badges. | `#/wasm-registry-downgrade`. |
+| Detail: policy view | Verdict bar, policy digest + raw scan report digest; stat tiles: Fail on, Wasm fail on, Evaluated on, High/Medium/Low, Waived, Ignored, Wasm changes (when evaluated); "Why it failed" callout listing `failures`; "Effective findings" table; "Waived findings" table (Rule/ID, Severity, Location, Function, Reason, Expires — "no expiry" when null); "Ignored findings" table; "Expired waivers"/"Unused waivers" subsections; "Wasm interface diff" subsection when the wasm gate ran. | `#/policy-strict-vulnerable`, `#/policy-remediated-pass`, `#/policy-waiver-demo`. |
+| Routing | Hash routing (`#/…`, `hashchange` listener), "Report not found" page for unknown ids, error page when the manifest cannot load. | Edit the URL hash. |
+| Generator | `scripts/build-site.py` runs the real CLI and asserts every expected exit code, verdict, count, SARIF structure (version, driver version, rule ids, results count) and policy outcome; `TODAY = "2026-12-22"` is passed as `--today` so policy artifacts are reproducible; stdout JSON is compared against the `--out` artifact. `/public` is generated at build time and gitignored. | `python scripts/build-site.py --guard target/release/guard --out public`; `ci.yml` and `pages.yml` run it. Recorded 2026-12-22: `build-site: wrote 10 bundles`, exit `0`. |
 
-Limits: the action shell steps use bash and `jq` (present on GitHub-hosted Ubuntu
-runners); Windows/macOS runners are not supported by the action wrapper. The action
-does not broadcast on-chain.
+## 11. Policy reference and examples
 
-## 5. CI, release and verification workflow
+| File | What it is |
+| --- | --- |
+| `examples/policy/strict.json` | Reference policy: `fail_on: "medium"`, `wasm.fail_on: "high"`, no overrides or waivers. Used by the strict bundles and CI smoke checks. |
+| `examples/policy/waiver-demo.json` | Waiver demo: `fail_on: "medium"` plus one waiver for `upgrade-unprotected` / `src/lib.rs` / function `upgrade`, reason "Demo waiver: shows an explicit, auditable suppression; the other five hazards still fail the gate", `expires: "2027-12-31"`. |
+
+## 12. Repo scripts and docs
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
-| `ci` workflow | On push/PR: `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`, installs pinned Stellar CLI 30.1.0 (prebuilt binary with SHA-256 check), builds all three contracts, builds CLI, runs `demo.sh` with prebuilt binary and again with the clean `cargo run` fallback. | `.github/workflows/ci.yml`; green run `50338149713` on `c7a1670`. |
-| `Proofgate Demo` workflow | Expected-fail and expected-pass consumer checks plus four composite-action jobs (local pass, local fail, offline attestation, downloaded release binary). | `.github/workflows/proofgate-demo.yml`; green run `50338149747`. |
-| `release` workflow | On `v*` tags: builds Linux x86_64, macOS Intel (`macos-15-intel`), macOS Apple Silicon (`macos-15`), Windows x86_64 CLI binaries plus checksum files, and packages prebuilt wasms + `SHA256SUMS.txt` onto the GitHub release. | Push a `v*` tag. `v1.0.0-hackathon` run `50338435526` succeeded. |
-| Release assets | 12 downloadable assets on `v1.0.0-hackathon`: four CLI binaries, four `.sha256` files, three wasms, `SHA256SUMS.txt`. | https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon |
-| Unit/integration tests | 21 tests total after E1: 16 CLI (`scan` rules, declarations/comments, digests, receipt/verify) + 2 guarded contract + 3 registry contract tests. | `cargo test --workspace`. |
-| Static demo report page | Read-only page that fetches `report.json` and `receipt.json` from its own directory and renders verdict, findings table, digest, wasm hash, contract IDs and verification hint. No buttons, no posting, no backend. | `<repo>/docs/demo`: run `python -m http.server 8000` and open `http://localhost:8000/` (browsers block `fetch` from `file://`, so double-clicking shows the load-error message). |
+| Offline replay demo | Six stages: vulnerable scan (fail), remediated scan (pass), offline receipt, recompute verification, tampered-receipt rejection, testnet evidence. Uses `bin/guard` / `bin\guard.exe` if present, else `cargo run -p guard`. | `bash scripts/demo.sh` or `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1`; `--live` / `-Live` broadcasts a fresh attestation (needs Stellar CLI + `guard-attester3`). |
+| Real-output clip | MP4/GIF rendered from the actual Windows clean-clone terminal log; narrated 92 s demo from real recorded outputs (synthetic TTS; not a live screen capture). | `docs/media/proofgate-demo.mp4`, `.gif`, `proofgate-demo-narrated.mp4`, notes in `proofgate-demo-narration.md`. |
+| Blocked-upgrade reproducer | Calls guarded `upgrade` with an unattested wasm hash; simulation rejects it; read-only. | `bash scripts/reproduce-blocked-upgrade.sh` / `.ps1`. |
+| Dashboard generator | See section 10. | `python scripts/build-site.py`. |
+| Docs | Feature guide (this file), guided tour (`docs/tour/onboarding.md`), dashboard tour (`docs/tour/dashboard-onboarding.html`), v2 design contract (`docs/design/v2-policy-gate.md`), changelog (`CHANGELOG.md`), contributing (`CONTRIBUTING.md`), extending (`docs/EXTENDING.md`). | Linked from the README. |
 
-## 5b. Read-only hosted dashboard (post-v1 E6)
-
-| Feature | What it does | How to use it |
-| --- | --- | --- |
-| Dashboard URL | Static GitHub Pages site at https://soro-merge.github.io/proofgate/ (public repo, Pages build type workflow) rendering 7 real bundles. No backend, no write endpoints, no wallet, no transactions. | Open the URL in any browser; click a card or open a hash link such as `#/tampered-receipt`. |
-| Bundles rendered | 7 bundles: vulnerable fixture scan (FAIL, exit 1, 6 findings: 4 high + 2 medium); remediated fixture scan (PASS, exit 0, 0 findings); offline attestation + independent verification of the remediated pair (exit 0/0, 7 `MATCH` lines + `VERIFIED`); tampered receipt with `report_digest` replaced by 64 zeros (rejected, exit 1, `MISMATCH report_digest`); wasm diff registry v1 -> registry-timelock v2 (PASS, 7 low changes); wasm diff guarded -> doc-only candidate (PASS, 0 changes, interfaces identical); wasm diff registry-timelock v2 -> registry v1 (FAIL, 7 high changes, exit 1). The attestation is offline (run without `--broadcast`) and the page says so. | Browse the 7 cards, or use hash links (`#/vulnerable-fixture`, `#/remediated-attestation`, `#/tampered-receipt`, `#/wasm-registry-downgrade`, …). |
-| Generator `scripts/build-site.py` | Runs the real `guard` CLI against committed fixtures/prebuilt wasms and writes `public/data/manifest.json` + raw artifacts; asserts the expected exit code/verdict/finding counts for every bundle, so a wrong build fails. Deterministic (no timestamps) apart from the receipt's `tool_binary_hash`. `/public` is generated at build time and gitignored. Frontend is `site/index.html`, `site/style.css`, `site/app.js` (dependency-free). | `python scripts/build-site.py`; `ci.yml` also runs the generator as a check. |
-| Deployment | `.github/workflows/pages.yml` deploys the generated site to GitHub Pages. | On commit `df1886e`: `ci` 50940903223 success, `Proofgate Dashboard` 50940903311 success, `Proofgate Demo` 50940903199 success. |
-| Guided dashboard tour | `docs/tour/dashboard-onboarding.html` — self-contained single file (both real screenshots embedded, 8 numbered-callout steps over the exact controls, Back/Next buttons, ←/→ arrow keys, clickable step dots). Opens by double-click; no network requests, no side effects. Verified in headless Chromium (step 1 DOM, zero console errors) and with a scripted interaction harness (Next/Back clicks, arrow keys, last-dot jump: counters, titles, marker and callout counts all correct, zero console errors). | Double-click the file. |
-| Verification evidence | `docs/verification/e6-dashboard.md`; screenshots `docs/media/dashboard-home.png` and `docs/media/dashboard-tampered.png`. Headless Chromium loaded the live URL for 6 routes (home, vulnerable-fixture, remediated-attestation, tampered-receipt, wasm-registry-downgrade, unknown id) and a local server run covered all 9 routes (home, all 7 bundles, not-found), all with expected content and zero console errors. After the browser tooling reconnected, the live site was also driven in the in-app browser: home data checked, Tampered receipt card activated (REJECTED, exit 1, `MISMATCH report_digest`), Back to the list, wasm-registry-downgrade card activated (FAIL, exit 1, HIGH `wasm-entrypoint-removed`), "← All reports" link back home; zero console errors. Honest limitation: the pointer click on the card ref failed (`DOM.getNodeForLocation`), so card/link activation was dispatched as an in-page `click()` on the anchor, not a pointer gesture. | Read the evidence doc. |
-
-## 6. Evidence and documentation
+## 13. Evidence and documentation
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
 | Live testnet evidence | Real contract IDs, deploy/attestation/upgrade tx hashes, blocked/forged simulation failures, re-run commands. | `docs/evidence/testnet.md`, `deployments/testnet.json`. |
 | Real field scans | Verbatim outputs for SDF upgradeable example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (one real medium finding), and our vulnerable control (6 findings). | `docs/field-reports/real-scans.md`, `oz-lazy-v1-to-v2.json`. |
-| Verification logs | Windows clean-clone demo, Git Bash demo, sabotage/malformed checks, CI/release evidence. | `docs/verification/`. |
-| Contributor docs | Build/test rules, evidence rules and a worked example for adding a scanner rule. | `CONTRIBUTING.md`, `docs/EXTENDING.md`. |
+| Verification logs | Windows clean-clone demo, Git Bash demo, sabotage/malformed checks, CI/release evidence, hardening (E1/E2), delay proof (E3), rotation proof (E4), dashboard (E6). | `docs/verification/`; v2 verification (`docs/verification/v2-policy-gate.md`) is recorded by the lead once CI/release runs complete. |
 | Judging evidence map | Maps every claim to a command/file/URL and marks partial items honestly. | `docs/judging-evidence.md`. |
 | Submission draft | Pre-filled DoraHacks text with verified tag/repo links and unchecked items. | `docs/submission.md`. |
-| Guided tour | Numbered click-by-click/command-by-command walkthrough with expected output. | `docs/tour/onboarding.md`. |
+| Guided tour | Numbered command-by-command walkthrough with expected output recorded from guard 2.0.0. | `docs/tour/onboarding.md`. |
 
-## 7. Defaults, limits and things that do not exist
+## 14. Defaults, limits and things that do not exist
 
-- Defaults: scan format `text`; attest output `out/receipt.json`, network `testnet`;
-  action artifact `proofgate-report` (plus `-receipt`), version `latest`.
-- Disabled/conditional: composite attestation steps are skipped unless all five
-  attestation inputs are supplied; `--live` demo exits early without Stellar CLI;
-  macOS/Windows runners are not supported by the composite action.
-- Not implemented: wasm storage-layout recovery (public interface extraction/diffing exists
-  via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
-  `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or
-  attestation backend, GitHub Marketplace listing, on-chain broadcast from the GitHub Action,
-  a mainnet deployment
-  (the production delay/rotation presets are configuration only; the live delay and rotation
-  proofs ran on testnet). Rotation authority equals quorum authority (2-of-3): v2 does not
-  survive a two-key compromise — stated in the design doc, not hidden. A **read-only** hosted
-  dashboard now exists at https://soro-merge.github.io/proofgate/ (static, no backend, no
-  write endpoints, no transactions); a hosted write service or attestation backend remains
-  not implemented.
-- Not verified by execution on this machine: macOS binaries were built on native
-  runner labels and their Mach-O CPU types were checked (`x86_64` vs `arm64`), but
-  the binaries were not executed on macOS hardware here.
+- Defaults: scan format `text`; policy format `text`, `--today` = current UTC
+  date; attest output `out/receipt.json`, network `testnet`; action artifact
+  `proofgate-report` (plus `-receipt` and `-policy`), version `latest`,
+  artifact retention 30 days; dashboard `TODAY = 2026-12-22`.
+- Disabled/conditional: composite attestation steps are skipped unless all
+  five attestation inputs are supplied; policy steps and policy artifacts are
+  skipped unless `config` is set; `--live` demo exits early without Stellar
+  CLI; macOS/Windows runners are not supported by the composite action.
+- Not implemented (design doc §7, explicitly not claimed): wasm
+  storage-layout recovery (public interface extraction/diffing exists via
+  `guard wasm inspect`/`diff`; internal storage layout is not recoverable from
+  wasm — `docs/research/wasm-storage-layout.md`); mainnet deployment; a hosted
+  write service or attestation backend; on-chain policy enforcement of waivers
+  (waivers are local/CI only); automatic SARIF upload to GitHub code scanning
+  inside the composite action; ZK proofs; GitHub Marketplace listing;
+  on-chain broadcast from the GitHub Action; human-recorded screen capture
+  (the TTS narrated demo remains as recorded).
+- Rotation authority equals quorum authority (2-of-3): the timelock registry
+  does not survive a two-key compromise — stated in the design doc, not hidden.
+- Not verified by execution on this machine: macOS binaries were built on
+  native runner labels and their Mach-O CPU types were checked (`x86_64` vs
+  `arm64`), but the binaries were not executed on macOS hardware here.
+- Pending at the time of writing (recorded by the lead in
+  `docs/verification/v2-policy-gate.md`): v2 CI run IDs, the `v2.0.0` tag and
+  release run, live-run verification of the v2 composite action on
+  GitHub-hosted runners, and the v2 dashboard deploy/screenshots/tour update.
 - Submitted: DoraHacks Build https://dorahacks.io/build/55387 is under review;
   submission verification is in `docs/verification/dorahacks-submission.md`.
-- Recorded: an optional narrated 92.1-second demo (`docs/media/proofgate-demo-narrated.mp4`)
-  built from real recorded outputs with synthetic TTS narration. It is **not** a live human-narrated
-  screen recording; slides are re-rendered from captured CLI stdout and real dashboard crops, as
-  stated in `docs/media/proofgate-demo-narration.md`. The original MP4/GIF real-output clip is unchanged.
+- Recorded: an optional narrated 92.1-second demo
+  (`docs/media/proofgate-demo-narrated.mp4`) built from real recorded outputs
+  with synthetic TTS narration; not a live human-narrated screen recording.
