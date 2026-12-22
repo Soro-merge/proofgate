@@ -241,7 +241,64 @@ BOM-rejection (exit 2) behaviour quoted in the docs were re-run against the
 
 ## 10. CI, release and deployment evidence
 
-_PENDING: filled from the real GitHub Actions runs after commit/push (`ci`, `Proofgate Demo`, `Proofgate Dashboard`), the `v2.0.0` tag + release workflow run, the re-run of the release-binary composite-action job against the new latest release, and the live site check (`https://soro-merge.github.io/proofgate/` returning HTTP 200 with manifest schema `proofgate-dashboard/2`)._
+All GitHub-hosted runs below are real workflow runs of `Soro-merge/proofgate`
+from 2026-12-22 (UTC) on commit
+`8735efcdefc9b362f93fa0157bbfc209d17a2e54` / tag `v2.0.0`.
+
+| Workflow / run | Trigger | Result | Notes |
+| --- | --- | --- | --- |
+| `ci` 51153462948 | push `main` | success | fmt, clippy, workspace tests, contract build, policy + SARIF smoke checks, dashboard build, offline demo |
+| `Proofgate Dashboard` 51153463211 | push `main` | success | jobs: Build read-only dashboard, Deploy to GitHub Pages |
+| `Proofgate Demo` 51153462968 attempt 1 | push `main` | 7/8 jobs success, 1 failed | only `Composite Action (download release binary)` failed: the then-latest release was `v1.1.0-hardening`, a v1 `guard` that exits 2 on the v2 SARIF step (`Proofgate: unexpected guard SARIF exit code 2`) |
+| `release` 51153877528 | tag `v2.0.0` | success | jobs: CLI (linux-x86_64, windows-x86_64, macos-x86_64, macos-aarch64), Prebuilt contract wasms |
+| `ci` 51153877464 | tag `v2.0.0` | success | tag push also runs CI |
+| `Proofgate Demo` 51153462968 attempt 2 | rerun failed job after release | success | all 8 jobs success; the rerun log shows `Proofgate SARIF written: report.sarif (exit 0)` and `Composite action downloaded a verified Linux release binary (v2.0.0) and passed` (asserts SARIF 2.1.0, driver 2.0.0, 0 results) |
+
+**Release `v2.0.0`** (`https://github.com/Soro-merge/proofgate/releases/tag/v2.0.0`):
+published 2026-12-22T19:50:39Z, `releases/latest` is `v2.0.0` (draft false,
+prerelease false), 12 assets:
+
+- `guard-linux-x86_64` (879,184 bytes) + `.sha256`
+- `guard-macos-aarch64` (688,192 bytes) + `.sha256`
+- `guard-macos-x86_64` (755,144 bytes) + `.sha256`
+- `guard-windows-x86_64.exe` (689,152 bytes) + `.sha256`
+- `candidate.wasm` (2,471 bytes), `guarded.wasm` (2,587 bytes), `registry.wasm` (4,332 bytes)
+- `SHA256SUMS.txt` (240 bytes)
+
+**Live site** (`https://soro-merge.github.io/proofgate/`):
+
+- `GET /` -> HTTP 200; `GET /data/manifest.json` -> HTTP 200.
+- Manifest: `schema_version: "proofgate-dashboard/2"`, `tool_version: "2.0.0"`,
+  `source_commit: "8735efcdefc9b362f93fa0157bbfc209d17a2e54"`,
+  `guard_binary_sha256: "7e804a08..."` (the Linux binary built on the Pages
+  runner; expected to differ from the local Windows binary `759f9f7e...`).
+- 10 bundles: `vulnerable-fixture`, `remediated-fixture`,
+  `remediated-attestation`, `tampered-receipt`, `wasm-registry-upgrade`,
+  `wasm-guarded-doc-only`, `wasm-registry-downgrade`, `policy-strict-vulnerable`,
+  `policy-remediated-pass`, `policy-waiver-demo`.
+- Live artifact hashes match the local build for outputs that do not embed the
+  binary hash: `data/vulnerable-fixture/report.sarif` 12,023 bytes sha256
+  `b51f80897a3859448a7f53a751f2acbf7a08563b8258ddc7dd8347763532dc8a`;
+  `data/policy-strict-vulnerable/policy-report.json` 2,597 bytes sha256
+  `c330d63d95a771843e2fdbb4a1e475889e6a5480f652d6f249235a5e891c1e37`;
+  `data/policy-remediated-pass/policy-report.json` 1,046 bytes sha256
+  `416981a338e14ec083ca3d1bb5d3477ebf4fcb460662e8464f73fa8ee700edd0`;
+  `data/policy-waiver-demo/policy-report.json` 2,825 bytes sha256
+  `24cf9209383753d3e97d87cd4c53e9be19aafca7f26b4a45229724e0beccd057`;
+  policy digests `ef17f7e1...` (strict, fail) and `beb200d0...` (pass) match.
+  `data/remediated-attestation/receipt.json` (1,126 bytes, sha256
+  `c9d51be384dc118de086a429d2ad8080fc9dd7cccbedb500b992fb2a4416d55d`)
+  records `tool_version: "2.0.0"`, `verdict: "pass"`, `report_digest
+  bc300c4e...` and `tool_binary_hash 7e804a08...` (the Linux build).
+
+**Transient failure, not hidden:** the first `Proofgate Demo` run failed one
+job because the v2 action downloaded the latest release binary, which at that
+moment was still `v1.1.0-hardening` (no SARIF support). That job tests the
+published release binary, so it can only pass once a v2 release exists. CI and
+the other 7 jobs passed on the first push; `v2.0.0` was tagged from the same
+commit after CI green, the release workflow succeeded, and re-running only the
+failed job passed against the v2.0.0 binary. No code or workflow change was
+needed.
 
 ## 11. Limits and things not claimed
 

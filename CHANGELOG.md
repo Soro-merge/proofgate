@@ -97,15 +97,12 @@ post-1.1.0-hardening features that ship in this release.
   `wasm inspect` and `wasm diff` (and `policy check`) instead of silently
   falling back to text.
 
-### Verification status (at writing)
+### Verification status
 
-- Local: `cargo test -p guard` — 52 tests pass (recorded local run on
-  2026-12-22; not rerun during the documentation pass). Real CLI outputs for
-  every command above are recorded in `docs/tour/onboarding.md`.
-- Pending (recorded by the lead in `docs/verification/v2-policy-gate.md`):
-  v2 CI run IDs, the `v2.0.0` tag and release run, live-run verification of
-  the v2 composite action on GitHub-hosted runners, and the v2 dashboard
-  deploy with updated screenshots/tour.
+- Local: cargo test -p guard -> 52 tests pass; cargo clippy --workspace --all-targets -- -D warnings and cargo fmt --all -- --check clean (2026-12-22). Real CLI outputs for every command above are recorded in docs/tour/onboarding.md.
+- CI and GitHub-hosted runs: ci 51153462948 (main) and 51153877464 (tag) passed; Proofgate Dashboard 51153463211 built and deployed 10 bundles; Proofgate Demo 51153462968 passed all 8 jobs on attempt 2 (attempt 1 failed only the download-release-binary job, which ran against the then-latest v1 binary before v2.0.0 existed).
+- release run 51153877528 published v2.0.0 on 2026-12-22 with 12 assets (now latest).
+- Full evidence, dashboard browser/tour verification and live-site checks are in docs/verification/v2-policy-gate.md.
 
 ## [1.1.0-hardening] - 2026-12-19
 

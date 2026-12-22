@@ -5,8 +5,8 @@ shipped build: `guard` **2.0.0** built from this repository, with real command
 outputs recorded on **2026-12-22** (Windows; commands are cross-platform) —
 see `docs/tour/onboarding.md` for the recorded transcripts. v1 evidence
 (testnet, release assets, dashboards) was verified earlier and is preserved
-where noted. **v2 CI/release verification is pending**; the lead records CI
-run IDs and release status in `docs/verification/v2-policy-gate.md`. Anything
+where noted. v2 verification (CI, `Proofgate Demo`, the `v2.0.0` release, Pages
+deploy and live checks) is recorded in `docs/verification/v2-policy-gate.md`. Anything
 limited or unverified is marked here instead of being implied.
 
 ## 1. On-chain policy contracts (unchanged in v2)
@@ -249,8 +249,8 @@ Limits: the action shell steps use bash and `jq` (present on GitHub-hosted
 Ubuntu runners); Windows/macOS runners are not supported by the action wrapper.
 The action does not broadcast on-chain and does not upload SARIF to GitHub code
 scanning (caller's job). **Live-run verification of the v2 action on
-GitHub-hosted runners is pending**; the lead records CI run IDs in
-`docs/verification/v2-policy-gate.md`. The v1 action behaviour (scan, receipt,
+GitHub-hosted runners:** `Proofgate Demo` run 51153462968 (attempt 2, all 8 jobs
+passed); evidence in `docs/verification/v2-policy-gate.md`. The v1 action behaviour (scan, receipt,
 annotations, enforcement) was verified in `Proofgate Demo` runs — see
 `docs/verification/ci-and-release.md`.
 
@@ -260,19 +260,19 @@ annotations, enforcement) was verified in `Proofgate Demo` runs — see
 | --- | --- |
 | `ci.yml` | On push/PR: `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`, installs pinned Stellar CLI 30.1.0 (prebuilt, SHA-256 checked), builds all four contracts (registry, registry-timelock, guarded, candidate), builds the CLI, runs **policy gate and SARIF smoke checks** (strict/vulnerable → exit 1, verdict `fail`, 6 findings; strict/remediated + wasm → exit 0, pass, 0 findings, wasm pass 0 changes; waiver-demo → exit 1, 1 waived, 5 findings; SARIF on vulnerable → version 2.1.0, 9 rules, 6 results), builds the dashboard site (`build-site.py`, which itself asserts every bundle), runs the offline demo twice (prebuilt binary + clean `cargo run` fallback), and syntax-checks the blocked-upgrade reproducer. |
 | `proofgate-demo.yml` | On push/PR to `main`: expected-fail consumer check (`examples/consumer` vs `fixed`, exit 1), expected-pass check (exit 0), and six composite-action jobs: local pass, local fail (`continue-on-error`), offline attestation, downloaded release binary, **policy pass + SARIF** (asserts `policy-verdict`/`policy-exit-code`/`policy-digest`/`sarif-path` and artifact contents), **policy fail** (remediated source pair + breaking wasm diff `registry-timelock.wasm` → `registry.wasm`: scan passes, so only the policy gate fails the action; asserts action failure, `policy-verdict=fail`, `policy-exit-code=1`, 0 scan findings, wasm `fail` with 7 changes, 0 SARIF results). |
-| `release.yml` | On `v*` tags: builds Linux x86_64, macOS Intel (`macos-15-intel`), macOS Apple Silicon (`macos-15`), Windows x86_64 CLI binaries with `.sha256` files; macOS jobs smoke-test the binary (`--version`, remediated scan exit 0, vulnerable scan exit 1); a `wasms` job packages the three prebuilt wasms + `SHA256SUMS.txt`. `v1.0.0-hackathon` produced 12 assets (verified); the `v2.0.0` release run is pending and recorded by the lead. |
+| `release.yml` | On `v*` tags: builds Linux x86_64, macOS Intel (`macos-15-intel`), macOS Apple Silicon (`macos-15`), Windows x86_64 CLI binaries with `.sha256` files; macOS jobs smoke-test the binary (`--version`, remediated scan exit 0, vulnerable scan exit 1); a `wasms` job packages the three prebuilt wasms + `SHA256SUMS.txt`. `v1.0.0-hackathon` and `v2.0.0` each produced 12 assets (verified; `v2.0.0` from run 51153877528 and currently `latest`). |
 | `pages.yml` | On push to `main` touching `site/**`, `scripts/build-site.py`, `fixtures/**`, `contracts/prebuilt/**`, `examples/policy/**` or the workflow itself (plus manual dispatch): builds the CLI, runs `build-site.py` with `GITHUB_SHA`, deploys `public/` to GitHub Pages. This is how the live dashboard gets v2 content — after merge to `main`. |
 
 ## 10. Read-only hosted dashboard v2
 
 Static GitHub Pages site at https://soro-merge.github.io/proofgate/ — generated
 by `scripts/build-site.py` from real `guard` runs, deployed by `pages.yml` from
-`main`. **The live URL shows v2 content only after the next Pages deploy** (the
-v1 site with 7 bundles is what is live at the time of writing). No backend, no
+`main`. The live URL serves v2 content after the 2026-12-22 Pages deploy (run
+51153463211: schema `proofgate-dashboard/2`, tool `2.0.0`, 10 bundles). No backend, no
 write endpoints, no wallet, no transactions; CSP `default-src 'self';
 img-src 'self' data:`; no inline scripts. All frontend behaviours below were
 verified against `site/index.html` and `site/app.js` in this repository on
-2026-12-22; live-site verification of the v2 deploy is pending with the lead.
+2026-12-22 and on the live v2 deploy (verification in `docs/verification/v2-policy-gate.md`).
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
@@ -344,10 +344,12 @@ verified against `site/index.html` and `site/app.js` in this repository on
 - Not verified by execution on this machine: macOS binaries were built on
   native runner labels and their Mach-O CPU types were checked (`x86_64` vs
   `arm64`), but the binaries were not executed on macOS hardware here.
-- Pending at the time of writing (recorded by the lead in
-  `docs/verification/v2-policy-gate.md`): v2 CI run IDs, the `v2.0.0` tag and
-  release run, live-run verification of the v2 composite action on
-  GitHub-hosted runners, and the v2 dashboard deploy/screenshots/tour update.
+- Verified by real runs on 2026-12-22 (details in
+  `docs/verification/v2-policy-gate.md`): local 52 tests, `ci` runs 51153462948
+  and 51153877464, `Proofgate Demo` run 51153462968 attempt 2, `release` run
+  51153877528 (`v2.0.0`, 12 assets), `Proofgate Dashboard` run 51153463211 and
+  the live v2 site/browser/tour checks. No human screen recording was made for
+  v2.
 - Submitted: DoraHacks Build https://dorahacks.io/build/55387 is under review;
   submission verification is in `docs/verification/dorahacks-submission.md`.
 - Recorded: an optional narrated 92.1-second demo

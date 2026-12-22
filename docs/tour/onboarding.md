@@ -470,8 +470,10 @@ given), `<artifact-name>-policy` (when `config` is given). The action exits
 GitHub code scanning is left to the caller
 (`github/codeql-action/upload-sarif`).
 
-Live-run verification of the v2 action on GitHub-hosted runners is pending;
-the lead records CI run IDs in `docs/verification/v2-policy-gate.md`.
+Live-run verification of the v2 action on GitHub-hosted runners: `Proofgate
+Demo` run 51153462968 (attempt 2, all 8 jobs passed; the first attempt failed
+only the download-release-binary job against the then-latest v1 binary before
+`v2.0.0` existed). Evidence is recorded in `docs/verification/v2-policy-gate.md`.
 
 ## Step 14 — Inspect on-chain evidence (network read; no transaction)
 

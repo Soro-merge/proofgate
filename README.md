@@ -35,8 +35,8 @@ Upgrade Guard puts the check on-chain:
   search/filter/sort, a rule reference, copy-command buttons and full policy detail views.
 - Contracts, prebuilt wasms, the `v1.0.0-hackathon` tag and all historical evidence are **unchanged**.
   Report digests bind `tool_version`, so v1 receipts verify with a v1 binary, not v2 — intended
-  and documented. CI/release verification of v2 is pending and recorded by the lead in
-  [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md).
+  v2 verification (tests, CI, `Proofgate Demo`, release `v2.0.0`, Pages deploy
+  and live checks) is recorded in [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md).
 
 Full history: [`CHANGELOG.md`](CHANGELOG.md) · design contract:
 [`docs/design/v2-policy-gate.md`](docs/design/v2-policy-gate.md).
@@ -186,7 +186,7 @@ compiles a contract.
 | --- | --- | --- |
 | `v1.0.0-hackathon` | 2026-12-18 | First release: contracts, `guard` CLI (scan/attest/verify), composite action, release workflow, testnet evidence, docs. 12 release assets with checksums. |
 | `v1.1.0-hardening` | 2026-12-19 | E1 parser hardening (semicolon trait declarations, doc-comment fences), E2 macOS release smoke tests, hardening CI evidence. |
-| `v2.0.0` | pending tag | The features listed in "What's new in 2.0.0" plus post-1.1 work that ships in this release: delay presets, timelocked attester rotation, `wasm inspect`/`diff`, dashboard v1→v2, narrated demo. Tag pushed after CI green; verification recorded in [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md). |
+| `v2.0.0` | 2026-12-22 | The features listed in "What's new in 2.0.0" plus post-1.1 work that ships in this release: delay presets, timelocked attester rotation, `wasm inspect`/`diff`, dashboard v1→v2, narrated demo. Released 2026-12-22 with 12 assets (`latest`); verification recorded in [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md). |
 
 ## Repository layout
 
