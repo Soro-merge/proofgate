@@ -1,0 +1,5 @@
+{
+  "schema_version": "proofgate-policy/1",
+  "fail_on": "medium",
+  "wasm": { "fail_on": "high" }
+}

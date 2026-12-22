@@ -28,6 +28,8 @@ pub struct FnInfo {
 pub struct EnumInfo {
     pub name: String,
     pub variants: Vec<String>,
+    /// Normalised payload shape for each variant, aligned with `variants`.
+    pub variant_shapes: Vec<String>,
     pub line: usize,
 }
 
@@ -197,6 +199,128 @@ pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
     Ok(fns)
 }
 
+/// Split an enum body on commas that are not nested inside `<...>`, `(...)`,
+/// `{...}` or `[...]`.
+fn split_variants(body: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let (mut angle, mut paren, mut brace, mut bracket) = (0usize, 0usize, 0usize, 0usize);
+    for ch in body.chars() {
+        match ch {
+            '<' => {
+                angle += 1;
+                current.push(ch);
+            }
+            '>' => {
+                angle = angle.saturating_sub(1);
+                current.push(ch);
+            }
+            '(' => {
+                paren += 1;
+                current.push(ch);
+            }
+            ')' => {
+                paren = paren.saturating_sub(1);
+                current.push(ch);
+            }
+            '{' => {
+                brace += 1;
+                current.push(ch);
+            }
+            '}' => {
+                brace = brace.saturating_sub(1);
+                current.push(ch);
+            }
+            '[' => {
+                bracket += 1;
+                current.push(ch);
+            }
+            ']' => {
+                bracket = bracket.saturating_sub(1);
+                current.push(ch);
+            }
+            ',' if angle == 0 && paren == 0 && brace == 0 && bracket == 0 => {
+                parts.push(std::mem::take(&mut current));
+            }
+            _ => current.push(ch),
+        }
+    }
+    if parts.is_empty() || !current.trim().is_empty() {
+        parts.push(current);
+    }
+    parts
+}
+
+/// Remove Rust attributes (`#[...]`, `#![...]`) from an enum variant segment.
+fn strip_attributes(segment: &str) -> String {
+    let chars: Vec<char> = segment.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '#' {
+            let mut j = i + 1;
+            if j < chars.len() && chars[j] == '!' {
+                j += 1;
+            }
+            if j < chars.len() && chars[j] == '[' {
+                let mut depth = 0usize;
+                let mut k = j;
+                while k < chars.len() {
+                    match chars[k] {
+                        '[' => depth += 1,
+                        ']' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                k += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    k += 1;
+                }
+                i = k;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Normalised shape of a variant: attributes stripped, trimmed, all whitespace
+/// removed and any trailing comma dropped.
+fn variant_shape(segment: &str) -> String {
+    let stripped = strip_attributes(segment);
+    let trimmed = stripped.trim();
+    let no_trailing_comma = trimmed.strip_suffix(',').unwrap_or(trimmed);
+    no_trailing_comma
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+fn variant_name(segment: &str) -> Option<String> {
+    let stripped = strip_attributes(segment);
+    let cleaned = stripped.trim();
+    if cleaned.is_empty() {
+        return None;
+    }
+    let first = cleaned
+        .split(|c: char| c.is_whitespace() || c == '=' || c == '(' || c == '{' || c == '<')
+        .next()?;
+    let ident: String = first
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    if ident.is_empty() {
+        None
+    } else {
+        Some(ident)
+    }
+}
+
 pub fn extract_enums(text: &str) -> Result<Vec<EnumInfo>> {
     let mut enums = Vec::new();
     let mut search = 0;
@@ -213,35 +337,22 @@ pub fn extract_enums(text: &str) -> Result<Vec<EnumInfo>> {
         }
         let (body, end) =
             braced_body(text, pos).with_context(|| format!("while reading enum `{name}`"))?;
-        let variants = body
-            .split(',')
-            .filter_map(|v| {
-                let cleaned = v
-                    .lines()
-                    .filter(|l| !l.trim_start().starts_with('#'))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let cleaned = cleaned.trim();
-                if cleaned.is_empty() {
-                    return None;
-                }
-                let first = cleaned
-                    .split(|c: char| c.is_whitespace() || c == '=' || c == '(' || c == '{')
-                    .next()?;
-                let ident: String = first
-                    .chars()
-                    .filter(|c| c.is_alphanumeric() || *c == '_')
-                    .collect();
-                if ident.is_empty() {
-                    None
-                } else {
-                    Some(ident)
-                }
-            })
-            .collect();
+        let mut variants = Vec::new();
+        let mut variant_shapes = Vec::new();
+        for segment in split_variants(&body) {
+            let shape = variant_shape(&segment);
+            if shape.is_empty() {
+                continue;
+            }
+            if let Some(ident) = variant_name(&segment) {
+                variants.push(ident);
+                variant_shapes.push(shape);
+            }
+        }
         enums.push(EnumInfo {
             name,
             variants,
+            variant_shapes,
             line: line_of(text, pos),
         });
         search = end.max(pos + 5);
@@ -411,6 +522,36 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                                 format!("`{}` required authorisation in the baseline and no longer does", g.name),
                             ));
                         }
+                        if !f.has_require_auth && g.has_require_auth {
+                            let n = next("auth-added");
+                            findings.push(finding(
+                                "auth-added",
+                                n,
+                                Severity::Medium,
+                                &cf.rel,
+                                g.line,
+                                Some(&g.name),
+                                format!(
+                                    "`{}` did not require authorisation in the baseline and now does; callers that do not sign will fail",
+                                    g.name
+                                ),
+                            ));
+                        }
+                        if !g.is_pub {
+                            let n = next("entrypoint-visibility-changed");
+                            findings.push(finding(
+                                "entrypoint-visibility-changed",
+                                n,
+                                Severity::Medium,
+                                &cf.rel,
+                                g.line,
+                                Some(&g.name),
+                                format!(
+                                    "`{}` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it",
+                                    g.name
+                                ),
+                            ));
+                        }
                         if f.params != g.params {
                             let n = next("entrypoint-signature-changed");
                             findings.push(finding(
@@ -455,6 +596,33 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                                 ce.variants.join(", ")
                             ),
                         ));
+                    }
+                    if be.name == "DataKey"
+                        && be.variants.len() == be.variant_shapes.len()
+                        && ce.variants.len() == ce.variant_shapes.len()
+                    {
+                        for (bi, bname) in be.variants.iter().enumerate() {
+                            let Some(ci) = ce.variants.iter().position(|n| n == bname) else {
+                                continue;
+                            };
+                            let bshape = &be.variant_shapes[bi];
+                            let cshape = &ce.variant_shapes[ci];
+                            if bshape != cshape {
+                                let n = next("storage-key-type-changed");
+                                findings.push(finding(
+                                    "storage-key-type-changed",
+                                    n,
+                                    Severity::High,
+                                    &cf.rel,
+                                    ce.line,
+                                    None,
+                                    format!(
+                                        "`DataKey::{}` changed payload shape from `{}` to `{}`; stored values under this key may no longer decode",
+                                        bname, bshape, cshape
+                                    ),
+                                ));
+                            }
+                        }
                     }
                 }
             }
@@ -739,5 +907,159 @@ enum DataKey { Admin, Registry, Delay }
             r1.report_digest, r2.report_digest,
             "digest must be deterministic"
         );
+    }
+
+    fn pair_scan(base_src: &str, cand_src: &str) -> Report {
+        let base = tempfile::tempdir().unwrap();
+        let cand = tempfile::tempdir().unwrap();
+        for d in [&base, &cand] {
+            std::fs::create_dir(d.path().join("src")).unwrap();
+        }
+        std::fs::write(base.path().join("src/lib.rs"), base_src).unwrap();
+        std::fs::write(cand.path().join("src/lib.rs"), cand_src).unwrap();
+        scan(Some(base.path()), cand.path()).unwrap()
+    }
+
+    #[test]
+    fn enum_payload_commas_are_not_split_and_shapes_are_normalised() {
+        let src = sanitise(
+            r#"
+            enum DataKey {
+                #[allow(dead_code)]
+                Pair(BytesN<32>, u64),
+                Map { owner: Address, amount: u64 },
+                Plain,
+            }
+            "#,
+        );
+        let enums = extract_enums(&src).unwrap();
+        let dk = &enums[0];
+        assert_eq!(dk.variants, vec!["Pair", "Map", "Plain"]);
+        assert_eq!(dk.variant_shapes[0], "Pair(BytesN<32>,u64)");
+        assert_eq!(dk.variant_shapes[1], "Map{owner:Address,amount:u64}");
+        assert_eq!(dk.variant_shapes[2], "Plain");
+    }
+
+    #[test]
+    fn storage_key_type_changed_flags_unit_to_tuple_and_type_changes() {
+        // unit -> tuple
+        let r = pair_scan(
+            "enum DataKey { Foo, Bar }",
+            "enum DataKey { Foo(u64), Bar }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "storage-key-type-changed");
+        assert!(matches!(r.findings[0].severity, Severity::High));
+        assert_eq!(r.findings[0].line, 1);
+        assert!(r.findings[0].message.contains("Foo"));
+
+        // tuple type change (with a nested comma payload)
+        let r = pair_scan(
+            "enum DataKey { Foo(BytesN<32>, u64), Bar }",
+            "enum DataKey { Foo(BytesN<32>, u32), Bar }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "storage-key-type-changed");
+
+        // tuple -> struct
+        let r = pair_scan(
+            "enum DataKey { Foo(u64), Bar }",
+            "enum DataKey { Foo { amount: u64 }, Bar }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "storage-key-type-changed");
+    }
+
+    #[test]
+    fn storage_key_type_changed_ignores_formatting_appends_and_other_enums() {
+        // whitespace-only / attribute differences keep the same shape
+        let r = pair_scan(
+            "enum DataKey { #[allow(dead_code)] Foo(u64), Bar }",
+            "enum DataKey {\n    Foo( u64 ),\n    Bar,\n}",
+        );
+        assert!(
+            !r.findings
+                .iter()
+                .any(|f| f.rule == "storage-key-type-changed"),
+            "whitespace-only changes must not be flagged"
+        );
+        assert!(
+            r.findings.is_empty(),
+            "expected no findings, got {:?}",
+            r.findings
+        );
+
+        // appended variant with same shapes
+        let r = pair_scan(
+            "enum DataKey { Foo(u64), Bar }",
+            "enum DataKey { Foo(u64), Bar, Extra }",
+        );
+        assert!(r.findings.is_empty());
+
+        // non-DataKey enums are not checked for payload type changes
+        let r = pair_scan(
+            "enum Status { Open, Closed }",
+            "enum Status { Open(u64), Closed }",
+        );
+        assert!(!r
+            .findings
+            .iter()
+            .any(|f| f.rule == "storage-key-type-changed"));
+    }
+
+    #[test]
+    fn auth_added_flags_new_require_auth_only() {
+        let r = pair_scan(
+            "impl C { pub fn pause(env: Env) { let _ = env; } }",
+            "impl C { pub fn pause(env: Env) { admin.require_auth(); } }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "auth-added");
+        assert!(matches!(r.findings[0].severity, Severity::Medium));
+        assert_eq!(r.findings[0].function.as_deref(), Some("pause"));
+        assert!(r.findings[0]
+            .message
+            .contains("did not require authorisation in the baseline and now does"));
+
+        // already required auth in baseline: no finding
+        let r = pair_scan(
+            "impl C { pub fn pause(env: Env) { admin.require_auth(); } }",
+            "impl C { pub fn pause(env: Env) { admin.require_auth(); } }",
+        );
+        assert!(r.findings.is_empty());
+
+        // removed auth is auth-removed, not auth-added
+        let r = pair_scan(
+            "impl C { pub fn pause(env: Env) { admin.require_auth(); } }",
+            "impl C { pub fn pause(env: Env) { let _ = env; } }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "auth-removed");
+    }
+
+    #[test]
+    fn entrypoint_visibility_changed_flags_public_to_private() {
+        let r = pair_scan(
+            "impl C { pub fn balance(env: Env) -> i128 { let _ = env; 0 } }",
+            "impl C { fn balance(env: Env) -> i128 { let _ = env; 0 } }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "entrypoint-visibility-changed");
+        assert!(matches!(r.findings[0].severity, Severity::Medium));
+        assert_eq!(r.findings[0].function.as_deref(), Some("balance"));
+
+        // still public: no finding
+        let r = pair_scan(
+            "impl C { pub fn balance(env: Env) -> i128 { let _ = env; 0 } }",
+            "impl C { pub fn balance(env: Env) -> i128 { let _ = env; 0 } }",
+        );
+        assert!(r.findings.is_empty());
+
+        // new private helper with no baseline counterpart: no finding
+        let r = pair_scan(
+            "impl C { pub fn balance(env: Env) -> i128 { let _ = env; 0 } }",
+            "impl C { pub fn balance(env: Env) -> i128 { let _ = env; 0 } fn helper() {} }",
+        );
+        assert!(r.findings.is_empty());
     }
 }

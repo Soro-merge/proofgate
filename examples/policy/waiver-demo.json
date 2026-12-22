@@ -1,0 +1,13 @@
+{
+  "schema_version": "proofgate-policy/1",
+  "fail_on": "medium",
+  "waivers": [
+    {
+      "rule": "upgrade-unprotected",
+      "file": "src/lib.rs",
+      "function": "upgrade",
+      "reason": "Demo waiver: shows an explicit, auditable suppression; the other five hazards still fail the gate",
+      "expires": "2027-12-31"
+    }
+  ]
+}

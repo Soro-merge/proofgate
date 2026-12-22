@@ -1,11 +1,13 @@
 #![deny(missing_docs)]
 
-//! `guard` - scan, attest and verify Soroban contract upgrades.
+//! `guard` - scan, attest, verify and policy-gate Soroban contract upgrades.
 //!
 //! Exit codes: 0 = pass/verified, 1 = findings or mismatch, 2 = usage or IO error.
 
 mod chain;
+mod policy;
 mod report;
+mod sarif;
 mod scan;
 mod wasm;
 
@@ -21,7 +23,7 @@ use report::{Receipt, Report};
 #[command(
     name = "guard",
     version,
-    about = "Soroban upgrade safety: scan -> attest -> verify"
+    about = "Soroban upgrade safety: scan -> policy -> attest -> verify"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -39,9 +41,12 @@ enum Commands {
         /// Write the JSON report here instead of stdout.
         #[arg(long)]
         out: Option<PathBuf>,
-        /// text or json (default text).
+        /// text, json or sarif (default text).
         #[arg(long, default_value = "text")]
         format: String,
+        /// Write the SARIF 2.1.0 document to this file.
+        #[arg(long)]
+        sarif_out: Option<PathBuf>,
     },
     /// Build an attestation receipt for a candidate wasm, optionally broadcasting it.
     Attest {
@@ -83,6 +88,42 @@ enum Commands {
     Wasm {
         #[command(subcommand)]
         command: WasmCommands,
+    },
+    /// Evaluate a policy-as-code config against a baseline/candidate pair.
+    Policy {
+        #[command(subcommand)]
+        command: PolicyCommands,
+    },
+}
+
+#[derive(Subcommand)]
+enum PolicyCommands {
+    /// Run `guard scan` (and optional wasm diff) under a `proofgate-policy/1` config.
+    Check {
+        /// Path to the policy JSON config.
+        #[arg(long)]
+        config: PathBuf,
+        /// Candidate source directory.
+        #[arg(long)]
+        candidate: PathBuf,
+        /// Baseline source directory (optional).
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        /// Baseline compiled wasm (must be paired with --candidate-wasm).
+        #[arg(long)]
+        baseline_wasm: Option<PathBuf>,
+        /// Candidate compiled wasm (must be paired with --baseline-wasm).
+        #[arg(long)]
+        candidate_wasm: Option<PathBuf>,
+        /// text or json (default text).
+        #[arg(long, default_value = "text")]
+        format: String,
+        /// Write the JSON policy report to this file (independent of --format).
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Evaluation date for waiver expiry, YYYY-MM-DD (default current UTC date).
+        #[arg(long)]
+        today: Option<String>,
     },
 }
 
@@ -146,12 +187,21 @@ fn run() -> Result<u8> {
             baseline,
             out,
             format,
+            sarif_out,
         } => {
+            if !matches!(format.as_str(), "text" | "json" | "sarif") {
+                anyhow::bail!("unknown --format `{format}`: expected one of text, json, sarif");
+            }
             let report = scan::scan(baseline.as_deref(), &candidate)?;
-            if format == "json" {
-                println!("{}", serde_json::to_string_pretty(&report)?);
+            let sarif_doc = if format == "sarif" || sarif_out.is_some() {
+                Some(sarif::render(&report)?)
             } else {
-                print_text(&report);
+                None
+            };
+            match format.as_str() {
+                "json" => println!("{}", serde_json::to_string_pretty(&report)?),
+                "sarif" => println!("{}", sarif_doc.as_deref().unwrap_or_default()),
+                _ => print_text(&report),
             }
             if let Some(path) = out {
                 if let Some(parent) = path.parent() {
@@ -159,6 +209,17 @@ fn run() -> Result<u8> {
                 }
                 std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
                 eprintln!("report written to {}", path.display());
+            }
+            if let Some(path) = sarif_out {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let mut doc = sarif_doc.unwrap_or_default();
+                if !doc.ends_with('\n') {
+                    doc.push('\n');
+                }
+                std::fs::write(&path, doc)?;
+                eprintln!("sarif written to {}", path.display());
             }
             Ok(if report.verdict == "fail" { 1 } else { 0 })
         }
@@ -216,6 +277,9 @@ fn run() -> Result<u8> {
         }
         Commands::Wasm { command } => match command {
             WasmCommands::Inspect { wasm, format, out } => {
+                if !matches!(format.as_str(), "text" | "json") {
+                    anyhow::bail!("unknown --format `{format}`: expected text or json");
+                }
                 let info = wasm::inspect(&wasm)?;
                 if format == "json" {
                     println!("{}", serde_json::to_string_pretty(&info)?);
@@ -237,6 +301,9 @@ fn run() -> Result<u8> {
                 format,
                 out,
             } => {
+                if !matches!(format.as_str(), "text" | "json") {
+                    anyhow::bail!("unknown --format `{format}`: expected text or json");
+                }
                 let result = wasm::diff(&baseline, &candidate)?;
                 if format == "json" {
                     println!("{}", serde_json::to_string_pretty(&result)?);
@@ -251,6 +318,43 @@ fn run() -> Result<u8> {
                     eprintln!("record written to {}", path.display());
                 }
                 Ok(if result.verdict == "fail" { 1 } else { 0 })
+            }
+        },
+        Commands::Policy { command } => match command {
+            PolicyCommands::Check {
+                config,
+                candidate,
+                baseline,
+                baseline_wasm,
+                candidate_wasm,
+                format,
+                out,
+                today,
+            } => {
+                if !matches!(format.as_str(), "text" | "json") {
+                    anyhow::bail!("unknown --format `{format}`: expected text or json");
+                }
+                let report = policy::evaluate(
+                    &config,
+                    baseline.as_deref(),
+                    &candidate,
+                    baseline_wasm.as_deref(),
+                    candidate_wasm.as_deref(),
+                    today.as_deref(),
+                )?;
+                if format == "json" {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    print!("{}", policy::render_text(&report));
+                }
+                if let Some(path) = out {
+                    if let Some(parent) = path.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
+                    eprintln!("policy report written to {}", path.display());
+                }
+                Ok(if report.verdict == "fail" { 1 } else { 0 })
             }
         },
     }
