@@ -2,8 +2,8 @@
 
 Verified against the shipped code, the `v1.0.0-hackathon` release, live testnet
 evidence and GitHub Actions runs on 2026-12-18. Post-v1 additions were verified
-on 2026-12-22: E4 attester rotation, E5 wasm inspect/diff, and the E6 read-only
-dashboard. If a feature is limited or not verified, it is marked here instead of
+on 2026-12-22: E4 attester rotation, E5 wasm inspect/diff, the E6 read-only
+dashboard and the E8 narrated demo (TTS over real outputs). If a feature is limited or not verified, it is marked here instead of
 being implied.
 
 ## 1. On-chain policy contracts
@@ -60,6 +60,7 @@ verified before/after.
 | --- | --- | --- |
 | Offline replay demo | Runs six stages locally: vulnerable scan (fail), remediated scan (pass), receipt, recompute verification, tampered-receipt rejection, testnet evidence printout. Uses `bin/guard` / `bin/guard.exe` if present, otherwise falls back to `cargo run -p guard` (requires Rust). | `bash scripts/demo.sh` or `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1`. |
 | Real-output clip | MP4 and GIF rendered from the actual Windows clean-clone terminal log (9 frames, not a narrated screen recording). | Open `docs/media/proofgate-demo.mp4` or `.gif`; regenerate with `python scripts/render-demo-media.py`. |
+| Narrated demo (post-v1 E8) | 92.1 s MP4, H.264 1280×720 + AAC, built from real recorded outputs: nine slides re-rendered from captured `guard` stdout plus crops of the real dashboard screenshots, with synthetic Windows SAPI (Zira) narration. Every slide carries the footer `TTS narration · real recorded outputs · no mainnet`. Not a live screen capture and not a human voice; the silent clip above is unchanged. | Open `docs/media/proofgate-demo-narrated.mp4`; script, timings, exact commands and production notes in `docs/media/proofgate-demo-narration.md`. |
 | Live demo mode | Runs the offline stages, then broadcasts a fresh attestation from the `guard-attester3` identity. | `bash scripts/demo.sh --live` (or `demo.ps1 -Live`). Requires Stellar CLI and that local identity; otherwise exits `2` with a clear message. |
 | Blocked-upgrade reproducer | Calls guarded `upgrade` with an unattested wasm hash and confirms the simulation rejects it; read-only, nothing is submitted. | `bash scripts/reproduce-blocked-upgrade.sh` or `powershell -ExecutionPolicy Bypass -File scripts/reproduce-blocked-upgrade.ps1`. Requires Stellar CLI and a funded `guard-admin` testnet identity for the `--source-account` lookup; expected exit wrapper `0` with "RESULT: upgrade rejected as expected". |
 
@@ -136,5 +137,7 @@ does not broadcast on-chain.
   the binaries were not executed on macOS hardware here.
 - Submitted: DoraHacks Build https://dorahacks.io/build/55387 is under review;
   submission verification is in `docs/verification/dorahacks-submission.md`.
-- Not recorded: an optional narrated 90-second screen recording. The linked MP4/GIF
-  is a real-output clip rendered from the actual terminal log.
+- Recorded: an optional narrated 92.1-second demo (`docs/media/proofgate-demo-narrated.mp4`)
+  built from real recorded outputs with synthetic TTS narration. It is **not** a live human-narrated
+  screen recording; slides are re-rendered from captured CLI stdout and real dashboard crops, as
+  stated in `docs/media/proofgate-demo-narration.md`. The original MP4/GIF real-output clip is unchanged.

@@ -35,7 +35,13 @@ put it in `bin/` (`guard` on Linux/macOS, `guard.exe` on Windows), and run the d
 a `.sha256` checksum file next to it on the release page. Without a binary, a clean clone falls back to
 `cargo run -p guard`, which **does require Rust**. A clip rendered from the actual clean-clone terminal log
 is at [`docs/media/proofgate-demo.mp4`](docs/media/proofgate-demo.mp4) and
-[`docs/media/proofgate-demo.gif`](docs/media/proofgate-demo.gif). The demo prints:
+[`docs/media/proofgate-demo.gif`](docs/media/proofgate-demo.gif). An optional
+**92-second narrated demo** built from real recorded outputs (synthetic TTS narration, slides
+re-rendered from captured CLI stdout plus the real dashboard screenshots — not a live screen
+capture) is at
+[`docs/media/proofgate-demo-narrated.mp4`](docs/media/proofgate-demo-narrated.mp4); the script and
+honest production notes are in
+[`docs/media/proofgate-demo-narration.md`](docs/media/proofgate-demo-narration.md). The demo prints:
 
 1. the vulnerable contract pair failing with six named findings (rule id, file:line, why);
 2. the remediated pair passing;
