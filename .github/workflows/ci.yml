@@ -44,6 +44,9 @@ jobs:
       - name: build CLI
         run: cargo build --release -p guard
 
+      - name: build read-only dashboard site (verifies real guard outputs)
+        run: python3 scripts/build-site.py --guard target/release/guard --out public
+
       - name: demo (offline replay)
         run: |
           mkdir -p bin
