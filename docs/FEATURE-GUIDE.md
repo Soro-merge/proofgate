@@ -1,8 +1,10 @@
 # Proofgate — Feature Guide
 
 Verified against the shipped code, the `v1.0.0-hackathon` release, live testnet
-evidence and GitHub Actions runs on 2026-12-18. If a feature is limited or not
-verified, it is marked here instead of being implied.
+evidence and GitHub Actions runs on 2026-12-18. Post-v1 additions were verified
+on 2026-12-22: E4 attester rotation, E5 wasm inspect/diff, and the E6 read-only
+dashboard. If a feature is limited or not verified, it is marked here instead of
+being implied.
 
 ## 1. On-chain policy contracts
 
@@ -88,6 +90,16 @@ does not broadcast on-chain.
 | Unit/integration tests | 21 tests total after E1: 16 CLI (`scan` rules, declarations/comments, digests, receipt/verify) + 2 guarded contract + 3 registry contract tests. | `cargo test --workspace`. |
 | Static demo report page | Read-only page that fetches `report.json` and `receipt.json` from its own directory and renders verdict, findings table, digest, wasm hash, contract IDs and verification hint. No buttons, no posting, no backend. | `<repo>/docs/demo`: run `python -m http.server 8000` and open `http://localhost:8000/` (browsers block `fetch` from `file://`, so double-clicking shows the load-error message). |
 
+## 5b. Read-only hosted dashboard (post-v1 E6)
+
+| Feature | What it does | How to use it |
+| --- | --- | --- |
+| Dashboard URL | Static GitHub Pages site at https://soro-merge.github.io/proofgate/ (public repo, Pages build type workflow) rendering 7 real bundles. No backend, no write endpoints, no wallet, no transactions. | Open the URL in any browser; click a card or open a hash link such as `#/tampered-receipt`. |
+| Bundles rendered | 7 bundles: vulnerable fixture scan (FAIL, exit 1, 6 findings: 4 high + 2 medium); remediated fixture scan (PASS, exit 0, 0 findings); offline attestation + independent verification of the remediated pair (exit 0/0, 7 `MATCH` lines + `VERIFIED`); tampered receipt with `report_digest` replaced by 64 zeros (rejected, exit 1, `MISMATCH report_digest`); wasm diff registry v1 -> registry-timelock v2 (PASS, 7 low changes); wasm diff guarded -> doc-only candidate (PASS, 0 changes, interfaces identical); wasm diff registry-timelock v2 -> registry v1 (FAIL, 7 high changes, exit 1). The attestation is offline (run without `--broadcast`) and the page says so. | Browse the 7 cards, or use hash links (`#/vulnerable-fixture`, `#/remediated-attestation`, `#/tampered-receipt`, `#/wasm-registry-downgrade`, …). |
+| Generator `scripts/build-site.py` | Runs the real `guard` CLI against committed fixtures/prebuilt wasms and writes `public/data/manifest.json` + raw artifacts; asserts the expected exit code/verdict/finding counts for every bundle, so a wrong build fails. Deterministic (no timestamps) apart from the receipt's `tool_binary_hash`. `/public` is generated at build time and gitignored. Frontend is `site/index.html`, `site/style.css`, `site/app.js` (dependency-free). | `python scripts/build-site.py`; `ci.yml` also runs the generator as a check. |
+| Deployment | `.github/workflows/pages.yml` deploys the generated site to GitHub Pages. | On commit `df1886e`: `ci` 50940903223 success, `Proofgate Dashboard` 50940903311 success, `Proofgate Demo` 50940903199 success. |
+| Verification evidence | `docs/verification/e6-dashboard.md`; screenshots `docs/media/dashboard-home.png` and `docs/media/dashboard-tampered.png`. Headless Chromium loaded the live URL for 6 routes (home, vulnerable-fixture, remediated-attestation, tampered-receipt, wasm-registry-downgrade, unknown id) and a local server run covered all 9 routes (home, all 7 bundles, not-found), all with expected content and zero console errors. After the browser tooling reconnected, the live site was also driven in the in-app browser: home data checked, Tampered receipt card activated (REJECTED, exit 1, `MISMATCH report_digest`), Back to the list, wasm-registry-downgrade card activated (FAIL, exit 1, HIGH `wasm-entrypoint-removed`), "← All reports" link back home; zero console errors. Honest limitation: the pointer click on the card ref failed (`DOM.getNodeForLocation`), so card/link activation was dispatched as an in-page `click()` on the anchor, not a pointer gesture. | Read the evidence doc. |
+
 ## 6. Evidence and documentation
 
 | Feature | What it does | How to use it |
@@ -109,11 +121,15 @@ does not broadcast on-chain.
   macOS/Windows runners are not supported by the composite action.
 - Not implemented: wasm storage-layout recovery (public interface extraction/diffing exists
   via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
-  `docs/research/wasm-storage-layout.md`), ZK proofs, hosted service, web dashboard,
-  GitHub Marketplace listing, on-chain broadcast from the GitHub Action, a mainnet deployment
+  `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or
+  attestation backend, GitHub Marketplace listing, on-chain broadcast from the GitHub Action,
+  a mainnet deployment
   (the production delay/rotation presets are configuration only; the live delay and rotation
   proofs ran on testnet). Rotation authority equals quorum authority (2-of-3): v2 does not
-  survive a two-key compromise — stated in the design doc, not hidden.
+  survive a two-key compromise — stated in the design doc, not hidden. A **read-only** hosted
+  dashboard now exists at https://soro-merge.github.io/proofgate/ (static, no backend, no
+  write endpoints, no transactions); a hosted write service or attestation backend remains
+  not implemented.
 - Not verified by execution on this machine: macOS binaries were built on native
   runner labels and their Mach-O CPU types were checked (`x86_64` vs `arm64`), but
   the binaries were not executed on macOS hardware here.

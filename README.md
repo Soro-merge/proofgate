@@ -65,6 +65,15 @@ bash scripts/demo.sh --live     # needs the Stellar CLI + a testnet identity
 `bash scripts/reproduce-blocked-upgrade.sh`. Self-attestation by the admin and attestations from
 non-allowlisted keys are refused the same way. Full evidence: [`docs/evidence/testnet.md`](docs/evidence/testnet.md).
 
+## Read-only hosted dashboard
+
+Static GitHub Pages site at https://soro-merge.github.io/proofgate/ rendering 7 real `guard` bundles
+generated at build time: scans, an offline attestation + verification, a rejected tampered receipt, and three
+wasm interface diffs. It is static only — no wallet, no backend, no write endpoints, no transactions; the
+attestation bundle is an offline receipt, not broadcast. It is built by `scripts/build-site.py` from the
+committed fixtures/prebuilt wasms and deployed by `.github/workflows/pages.yml`. Evidence:
+[`docs/verification/e6-dashboard.md`](docs/verification/e6-dashboard.md).
+
 ## What the scanner checks (source-level, honest scope)
 
 | Rule | Severity | Catches |
@@ -79,7 +88,7 @@ non-allowlisted keys are refused the same way. Full evidence: [`docs/evidence/te
 **Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged.
 **Out of scope:** recovering storage layouts from compiled wasm (public interface extraction/diffing
 is available via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
-see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted service, a web dashboard.
+see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or attestation backend (a **read-only** hosted dashboard now exists at https://soro-merge.github.io/proofgate/ — static page, no backend, no writes; see `docs/verification/e6-dashboard.md`).
 
 ## Commands
 
@@ -118,12 +127,13 @@ contracts/candidate    v2 wasm used for the blocked/allowed upgrade pair
 contracts/prebuilt     committed wasms so judges never compile contracts
 crates/guard           the guard CLI (scan / attest / verify)
 fixtures/              vulnerable, remediated and malformed source pairs
-scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.*
+scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.* / build-site.py (dashboard generator, real guard outputs)
+site/                  static read-only dashboard frontend
 deployments/           recorded testnet deployment (IDs, tx hashes)
 docs/evidence/         the verification guide and every transaction link
 ```
 
-Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
+Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [E6 verification](docs/verification/e6-dashboard.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
 
 All product code in this repository was written inside the Stellar Hacks: Full Orbit window
 (2026-12-16 onward). The independent-check architecture is inspired by our earlier static-analysis

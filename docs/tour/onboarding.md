@@ -198,7 +198,37 @@ bash scripts/reproduce-blocked-upgrade.sh
 Expected wrapper result: `RESULT: upgrade rejected as expected` with simulation
 error `UnreachableCodeReached`; no tx hash exists because simulation refused it.
 
-## Step 9 — Optional: open the static report page
+## Step 9 — Open the read-only hosted dashboard (E6)
+
+Open https://soro-merge.github.io/proofgate/ in any browser (static GitHub
+Pages; no wallet, no posting, no backend, no write endpoints). It renders 7
+real `guard` bundles generated at build time from the committed fixtures and
+prebuilt wasms.
+
+Click a card, or open a hash link such as
+`https://soro-merge.github.io/proofgate/#/tampered-receipt`. Expected:
+
+- the tampered-receipt bundle shows **REJECTED** / `MISMATCH report_digest`
+  with exit `1` (its `report_digest` was replaced by 64 zeros);
+- the wasm-registry-downgrade bundle (`#/wasm-registry-downgrade`) shows
+  **FAIL** with 7 high changes and exit `1`;
+- the attestation bundle is an offline receipt (generated without
+  `--broadcast`; the page says so), verified with 7 `MATCH` lines and
+  `VERIFIED`; no transaction is sent by any page.
+
+Note: verification on 2026-12-22 first used headless Chromium (6 live routes
+and 9 local routes, zero console errors), then — once the browser tooling
+reconnected — the live site was driven in the in-app browser: the home data was
+checked, the Tampered receipt card activated (REJECTED, exit 1, `MISMATCH
+report_digest`), Back used to return to the list, the wasm-registry-downgrade
+card activated (FAIL, exit 1, HIGH `wasm-entrypoint-removed`), and the
+"← All reports" link used to return home, with zero console errors. Honest
+limitation: the pointer click on the card ref failed, so card/link activation
+was an in-page `click()` on the anchor, not a pointer gesture; see
+`docs/verification/e6-dashboard.md`. The local static report page in Step 10
+remains a separate offline artifact.
+
+## Step 10 — Optional: open the static report page
 
 ```bash
 cd docs/demo
