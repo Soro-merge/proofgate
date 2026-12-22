@@ -228,6 +228,10 @@ was an in-page `click()` on the anchor, not a pointer gesture; see
 `docs/verification/e6-dashboard.md`. The local static report page in Step 10
 remains a separate offline artifact.
 
+For a visual walkthrough with numbered callouts over the real screenshots, open
+`docs/tour/dashboard-onboarding.html` (self-contained; double-click it, use
+Back/Next or the ←/→ arrow keys).
+
 ## Step 10 — Optional: open the static report page
 
 ```bash

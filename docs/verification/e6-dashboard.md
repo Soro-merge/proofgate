@@ -156,6 +156,19 @@ The two committed screenshots were captured from the deployed site:
 - **Activating "← All reports"** returned to the home list.
 - **Console errors: 0** on every view in this session.
 
+### Guided dashboard tour (`docs/tour/dashboard-onboarding.html`)
+
+A self-contained single HTML file (both screenshots embedded as data URIs) with
+8 steps of numbered callouts over the real controls. Loaded in headless Chromium
+from `file://`: step 1 rendered (`Step 1 / 8`, 3 markers, 3 callout entries,
+embedded image) with zero console errors. A temporary copy with a scripted
+harness exercised Next click → step 2, Next click → step 3, ArrowRight → step 4,
+ArrowLeft → step 3, Back click → step 2, Back click → step 1 (`prev` disabled at
+step 1), and clicking the last dot → step 8 (`next` disabled at step 8); counters,
+titles, marker counts and callout counts matched every step, zero console errors.
+The in-app browser preview crashed when opening the local file (473 KB HTML with
+embedded images), so the tour was verified in headless Chromium instead.
+
 ## 6. Limitations and honest caveats
 
 - **Pointer click vs. in-page click.** In the in-app session, one pointer click
