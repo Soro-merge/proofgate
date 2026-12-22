@@ -162,18 +162,105 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run composite action with no local binary (downloads v1.0.0-hackathon asset)
+      - name: Run composite action with no local binary (downloads the latest release asset)
         id: gate
         uses: ./.github/actions/proofgate
         with:
           path: fixtures/remediated/baseline
           candidate-path: fixtures/remediated/candidate
           artifact-name: proofgate-composite-release-binary
-      - name: Assert downloaded binary ran and passed
+      - name: Assert downloaded binary ran and passed (v2 outputs present)
         run: |
           test "${{ steps.gate.outputs.verdict }}" = "pass"
           test "${{ steps.gate.outputs.exit-code }}" = "0"
           test -s report.json
           test "$(jq -r .verdict report.json)" = "pass"
-          echo "Composite action downloaded a verified Linux release binary and passed"
+          test -s report.sarif
+          test "$(jq -r .version report.sarif)" = "2.1.0"
+          test "$(jq -r '.runs[0].tool.driver.version' report.sarif)" = "2.0.0"
+          test "$(jq '.runs[0].results | length' report.sarif)" -eq 0
+          echo "Composite action downloaded a verified Linux release binary (v2.0.0) and passed"
+        shell: bash
+
+  composite-action-policy-pass:
+    name: Composite Action (policy pass + SARIF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build guard CLI
+        run: cargo build --release -p guard
+      - name: Run composite action with strict policy on remediated pair
+        id: gate
+        uses: ./.github/actions/proofgate
+        with:
+          path: fixtures/remediated/baseline
+          candidate-path: fixtures/remediated/candidate
+          binary: target/release/guard
+          config: examples/policy/strict.json
+          baseline-wasm: contracts/prebuilt/guarded.wasm
+          candidate-wasm: contracts/prebuilt/candidate.wasm
+          artifact-name: proofgate-composite-policy-pass
+      - name: Assert policy pass outputs and artifacts
+        run: |
+          test "${{ steps.gate.outputs.verdict }}" = "pass"
+          test "${{ steps.gate.outputs.exit-code }}" = "0"
+          test "${{ steps.gate.outputs.policy-verdict }}" = "pass"
+          test "${{ steps.gate.outputs.policy-exit-code }}" = "0"
+          test -n "${{ steps.gate.outputs.policy-digest }}"
+          test "${{ steps.gate.outputs.policy-report-path }}" = "policy-report.json"
+          test "${{ steps.gate.outputs.sarif-path }}" = "report.sarif"
+          test -s policy-report.json
+          test -s report.json
+          test "$(jq -r .verdict policy-report.json)" = "pass"
+          test "$(jq '.scan.findings | length' policy-report.json)" -eq 0
+          test "$(jq -r .wasm.verdict policy-report.json)" = "pass"
+          test "$(jq '.wasm.changes | length' policy-report.json)" -eq 0
+          test "$(jq -r .policy_digest policy-report.json)" = "${{ steps.gate.outputs.policy-digest }}"
+          test -s report.sarif
+          test "$(jq -r .version report.sarif)" = "2.1.0"
+          test "$(jq '.runs[0].results | length' report.sarif)" -eq 0
+          test "$(jq -r '.runs[0].tool.driver.version' report.sarif)" = "2.0.0"
+          echo "Composite action policy gate passed and exposed consistent SARIF/policy outputs"
+        shell: bash
+
+  composite-action-policy-fail:
+    name: Composite Action (policy fail)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build guard CLI
+        run: cargo build --release -p guard
+      - name: Run composite action with strict policy on remediated pair + breaking wasm diff
+        id: gate
+        continue-on-error: true
+        uses: ./.github/actions/proofgate
+        with:
+          path: fixtures/remediated/baseline
+          candidate-path: fixtures/remediated/candidate
+          binary: target/release/guard
+          config: examples/policy/strict.json
+          baseline-wasm: contracts/prebuilt/registry-timelock.wasm
+          candidate-wasm: contracts/prebuilt/registry.wasm
+          artifact-name: proofgate-composite-policy-fail
+      - name: Assert the action failed on the policy verdict and exposed policy failure outputs
+        run: |
+          test "${{ steps.gate.outcome }}" = "failure"
+          # The source scan passes, so only the policy wasm gate can fail the action.
+          test "${{ steps.gate.outputs.verdict }}" = "pass"
+          test "${{ steps.gate.outputs.exit-code }}" = "0"
+          test "${{ steps.gate.outputs.policy-verdict }}" = "fail"
+          test "${{ steps.gate.outputs.policy-exit-code }}" = "1"
+          test -s report.json
+          test -s policy-report.json
+          test "$(jq -r .verdict policy-report.json)" = "fail"
+          test "$(jq '.scan.findings | length' policy-report.json)" -eq 0
+          test "$(jq -r .wasm.verdict policy-report.json)" = "fail"
+          test "$(jq '.wasm.changes | length' policy-report.json)" -eq 7
+          test "$(jq '.failures | length' policy-report.json)" -ge 1
+          test -s report.sarif
+          test "$(jq -r .version report.sarif)" = "2.1.0"
+          test "$(jq '.runs[0].results | length' report.sarif)" -eq 0
+          echo "Composite action blocked the failing policy gate on a passing scan and exposed its failure outputs"
         shell: bash

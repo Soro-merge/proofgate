@@ -1,6 +1,6 @@
 'use strict';
 
-const MANIFEST_SCHEMA = 'proofgate-dashboard/1';
+const MANIFEST_SCHEMA = 'proofgate-dashboard/2';
 const MANIFEST_URL = 'data/manifest.json';
 const SEVERITIES = ['high', 'medium', 'low'];
 
@@ -9,7 +9,28 @@ const KIND_META = {
   attestation: { label: 'Attestation', short: 'Attestation', heading: 'Attestation details' },
   'verify-mismatch': { label: 'Verification mismatch', short: 'Verify mismatch', heading: 'Verification mismatch' },
   'wasm-diff': { label: 'Wasm interface diff', short: 'Wasm diff', heading: 'Wasm interface diff' },
+  policy: { label: 'Policy gate', short: 'Policy', heading: 'Policy evaluation' },
 };
+
+const KIND_ORDER = ['scan', 'attestation', 'verify-mismatch', 'wasm-diff', 'policy'];
+
+const ROLE_LABELS = {
+  sarif: 'SARIF 2.1.0',
+  'policy-report': 'Policy report (JSON)',
+  'policy-config': 'Policy config (JSON)',
+};
+
+const RULE_CATALOGUE = [
+  { id: 'upgrade-unprotected', severity: 'high', description: 'update_current_contract in a function body with no require_auth in the same body.' },
+  { id: 'auth-removed', severity: 'high', description: 'An entry point required require_auth in the baseline and no longer does.' },
+  { id: 'auth-added', severity: 'medium', description: 'An entry point did not require require_auth in the baseline and now does — callers that do not sign will fail.' },
+  { id: 'storage-key-drift', severity: 'high', description: 'DataKey variants were removed, reordered, or inserted mid-list.' },
+  { id: 'storage-key-type-changed', severity: 'high', description: 'A DataKey variant present in both trees changed payload shape or type (e.g. Foo to Foo(u64), Foo(u64) to Foo(u32), tuple to struct).' },
+  { id: 'entrypoint-removed', severity: 'medium', description: 'A public entry point (or its file) was removed; __constructor is excluded.' },
+  { id: 'entrypoint-visibility-changed', severity: 'medium', description: 'A public entry point exists in the candidate but is no longer pub.' },
+  { id: 'entrypoint-signature-changed', severity: 'medium', description: 'An entry point changed its parameter count.' },
+  { id: 'enum-variant-drift', severity: 'medium', description: 'Non-DataKey enum variants changed incompatibly.' },
+];
 
 const RECEIPT_FIELDS = [
   ['schema_version', 'Schema version'],
@@ -37,6 +58,10 @@ const DETAIL_ARTIFACTS = {
     { role: 'verify', type: 'text' },
   ],
   'wasm-diff': [{ role: 'diff', type: 'json' }],
+  policy: [
+    { role: 'policy-report', type: 'json' },
+    { role: 'policy-config', type: 'json', optional: true },
+  ],
 };
 
 const viewEl = document.getElementById('view');
@@ -155,7 +180,15 @@ function isSafeDataPath(path) {
 function artifactLabel(artifact) {
   if (isNonEmptyString(artifact.label)) return artifact.label;
   if (isNonEmptyString(artifact.path)) return artifact.path;
+  if (isNonEmptyString(artifact.role)) return roleLabel(artifact.role);
   return 'artifact';
+}
+
+function roleLabel(role) {
+  if (isNonEmptyString(role) && Object.prototype.hasOwnProperty.call(ROLE_LABELS, role)) {
+    return ROLE_LABELS[role];
+  }
+  return role;
 }
 
 function getArtifacts(bundle) {
@@ -303,6 +336,65 @@ function parseReceipt(data, label) {
   return { receipt: data, verdict };
 }
 
+function parsePolicyReport(data, label) {
+  const verdict = normalizeVerdict(data.verdict, `${label}: policy verdict`);
+  if (!isRecord(data.scan)) throw new Error(`${label}: missing a scan object.`);
+  const scan = data.scan;
+  if (!Array.isArray(scan.findings)) throw new Error(`${label}: scan is missing a findings array.`);
+
+  const findings = scan.findings.map((finding, index) => {
+    if (!isRecord(finding)) throw new Error(`${label}: scan finding #${index + 1} is not an object.`);
+    return finding;
+  });
+
+  const parseFindingEntries = (entries, key) => {
+    if (entries === undefined || entries === null) return [];
+    if (!Array.isArray(entries)) throw new Error(`${label}: scan.${key} must be an array.`);
+    return entries.filter(isRecord);
+  };
+
+  const waived = parseFindingEntries(scan.waived, 'waived').map((entry) => ({
+    finding: isRecord(entry.finding) ? entry.finding : {},
+    reason: isNonEmptyString(entry.reason) ? entry.reason : '',
+    expires: isNonEmptyString(entry.expires) ? entry.expires : null,
+    waiverIndex: Number.isInteger(entry.waiver_index) ? entry.waiver_index : null,
+  }));
+
+  const ignored = parseFindingEntries(scan.ignored, 'ignored').map((entry) => ({
+    finding: isRecord(entry.finding) ? entry.finding : {},
+    reason: isNonEmptyString(entry.reason) ? entry.reason : '',
+  }));
+
+  let wasm = null;
+  if (data.wasm !== null && data.wasm !== undefined) {
+    if (!isRecord(data.wasm)) throw new Error(`${label}: wasm must be an object or null.`);
+    wasm = parseWasmDiff(data.wasm, `${label}: wasm`);
+  }
+
+  const failures = Array.isArray(data.failures)
+    ? data.failures.filter((failure) => typeof failure === 'string' && failure.trim() !== '')
+    : [];
+  const listOfRecords = (value) => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+  return {
+    verdict,
+    failOn: isNonEmptyString(data.fail_on) ? data.fail_on : '',
+    wasmFailOn: isNonEmptyString(data.wasm_fail_on) ? data.wasm_fail_on : '',
+    evaluatedOn: isNonEmptyString(data.evaluated_on) ? data.evaluated_on : '',
+    policyDigest: isNonEmptyString(data.policy_digest) ? data.policy_digest : '',
+    counts: isRecord(data.counts) ? data.counts : {},
+    scanVerdict: scan.scan_verdict === 'pass' || scan.scan_verdict === 'fail' ? scan.scan_verdict : null,
+    scanReportDigest: isNonEmptyString(scan.report_digest) ? scan.report_digest : '',
+    findings,
+    waived,
+    ignored,
+    failures,
+    wasm,
+    unusedWaivers: listOfRecords(data.unused_waivers),
+    expiredWaivers: listOfRecords(data.expired_waivers),
+  };
+}
+
 function parseVerifyLog(text, label) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter((line) => line.trim() !== '');
   if (lines.length === 0) throw new Error(`${label}: verification log is empty.`);
@@ -367,6 +459,17 @@ async function loadCardSummary(bundle) {
     const diff = parseWasmDiff(await fetchArtifactJson(artifact), artifactLabel(artifact));
     const count = diff.changes.length;
     return { verdict: diff.verdict, stat: `${count} ${pluralize(count, 'change', 'changes')}` };
+  }
+
+  if (bundle.kind === 'policy') {
+    const artifact = requireArtifact(bundle, 'policy-report');
+    const report = parsePolicyReport(await fetchArtifactJson(artifact), artifactLabel(artifact));
+    const count = report.findings.length;
+    const waived = report.waived.length;
+    const stat = waived > 0
+      ? `${count} ${pluralize(count, 'finding', 'findings')} · ${waived} waived`
+      : `${count} ${pluralize(count, 'finding', 'findings')}`;
+    return { verdict: report.verdict, stat };
   }
 
   throw new Error(`Unsupported bundle kind "${String(bundle.kind)}".`);
@@ -461,6 +564,49 @@ function buildInfoItem(label, value, fullValue) {
   return item;
 }
 
+function bundleKindKey(bundle) {
+  return isNonEmptyString(bundle.kind) ? bundle.kind : '__unknown__';
+}
+
+function bundleKindLabel(kindKey) {
+  if (Object.prototype.hasOwnProperty.call(KIND_META, kindKey)) return KIND_META[kindKey].label;
+  if (kindKey === '__unknown__') return 'Unknown kind';
+  return kindKey;
+}
+
+function kindRank(kindKey) {
+  const index = KIND_ORDER.indexOf(kindKey);
+  return index === -1 ? KIND_ORDER.length : index;
+}
+
+function buildRuleReference() {
+  const details = el('details', 'rule-reference');
+  details.append(el('summary', null, 'Rule reference'));
+  const body = el('div', 'rule-reference-body');
+  body.append(el('p', 'rule-reference-note', 'The nine scanner rules, their default severities, and what each one flags.'));
+
+  const wrap = createTableWrap('Scanner rule reference');
+  const table = el('table', 'data-table rule-table');
+  table.append(el('caption', 'sr-only', 'Scanner rule reference'));
+  table.append(createTableHead(['Rule', 'Default severity', 'What it flags']));
+
+  const tbody = el('tbody');
+  for (const rule of RULE_CATALOGUE) {
+    const row = el('tr');
+    const ruleCell = el('td');
+    ruleCell.append(el('code', 'rule-code', rule.id));
+    const severityCell = el('td');
+    severityCell.append(createSeverityBadge(rule.severity));
+    row.append(ruleCell, severityCell, el('td', 'cell-message', rule.description));
+    tbody.append(row);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  body.append(wrap);
+  details.append(body);
+  return details;
+}
+
 function renderHome(manifest, token, shouldFocus) {
   setPageTitle('Proofgate — read-only upgrade safety dashboard');
 
@@ -473,7 +619,7 @@ function renderHome(manifest, token, shouldFocus) {
   hero.append(
     el('p', 'eyebrow', 'Soroban upgrade safety'),
     title,
-    el('p', 'hero-subtitle', 'A read-only dashboard of real guard outputs generated at build time — source scans, attestation receipts, independent verification, and compiled wasm interface diffs.'),
+    el('p', 'hero-subtitle', 'A read-only dashboard of real guard outputs generated at build time — source scans, attestation receipts, independent verification, compiled wasm interface diffs, and policy evaluations.'),
   );
   const heroBadges = el('div', 'hero-badges');
   heroBadges.append(
@@ -509,15 +655,140 @@ function renderHome(manifest, token, shouldFocus) {
   if (count === 0) {
     section.append(el('p', 'empty-state empty-state-neutral', 'No evidence bundles are recorded in this build.'));
   } else {
+    const presentKinds = Array.from(new Set(manifest.bundles.map(bundleKindKey)));
+    const orderedKinds = KIND_ORDER.filter((kind) => presentKinds.includes(kind));
+    for (const kind of presentKinds.filter((kind) => !KIND_ORDER.includes(kind)).sort()) orderedKinds.push(kind);
+
+    const toolbar = el('div', 'filter-toolbar');
+    toolbar.setAttribute('role', 'search');
+    toolbar.setAttribute('aria-label', 'Filter evidence bundles');
+
+    const searchField = el('div', 'filter-field filter-field-search');
+    const searchLabel = el('label', 'filter-label', 'Search bundles');
+    searchLabel.htmlFor = 'bundle-search';
+    const searchInput = el('input', 'filter-input');
+    searchInput.id = 'bundle-search';
+    searchInput.type = 'search';
+    searchInput.placeholder = 'Title, id, or summary';
+    searchInput.autocomplete = 'off';
+    searchInput.setAttribute('aria-controls', 'bundle-grid');
+    searchField.append(searchLabel, searchInput);
+
+    const kindField = el('div', 'filter-field');
+    const kindLabel = el('label', 'filter-label', 'Kind');
+    kindLabel.htmlFor = 'bundle-kind';
+    const kindSelect = el('select', 'filter-input');
+    kindSelect.id = 'bundle-kind';
+    kindSelect.setAttribute('aria-controls', 'bundle-grid');
+    const allKinds = el('option', null, 'All kinds');
+    allKinds.value = '';
+    kindSelect.append(allKinds);
+    for (const kind of orderedKinds) {
+      const option = el('option', null, bundleKindLabel(kind));
+      option.value = kind;
+      kindSelect.append(option);
+    }
+    kindField.append(kindLabel, kindSelect);
+
+    const sortField = el('div', 'filter-field');
+    const sortLabel = el('label', 'filter-label', 'Sort');
+    sortLabel.htmlFor = 'bundle-sort';
+    const sortSelect = el('select', 'filter-input');
+    sortSelect.id = 'bundle-sort';
+    sortSelect.setAttribute('aria-controls', 'bundle-grid');
+    for (const [value, text] of [['default', 'Default order'], ['title', 'Title A–Z'], ['kind', 'Kind']]) {
+      const option = el('option', null, text);
+      option.value = value;
+      sortSelect.append(option);
+    }
+    sortField.append(sortLabel, sortSelect);
+
+    const statusRow = el('div', 'filter-status');
+    const countEl = el('span', 'filter-count', `Showing ${count} of ${count} ${pluralize(count, 'bundle', 'bundles')}`);
+    countEl.id = 'bundle-count';
+    countEl.setAttribute('role', 'status');
+    countEl.setAttribute('aria-live', 'polite');
+    const clearBtn = el('button', 'button button-small clear-filters', 'Clear filters');
+    clearBtn.id = 'clear-filters';
+    clearBtn.type = 'button';
+    clearBtn.hidden = true;
+    clearBtn.disabled = true;
+    statusRow.append(countEl, clearBtn);
+
+    toolbar.append(searchField, kindField, sortField, statusRow);
+    section.append(toolbar);
+
     const grid = el('ul', 'bundle-grid');
-    for (const bundle of manifest.bundles) {
+    grid.id = 'bundle-grid';
+    manifest.bundles.forEach((bundle, index) => {
       const { item, refs } = createBundleCard(bundle);
       grid.append(item);
-      cards.push({ bundle, refs });
-    }
+      const titleText = isNonEmptyString(bundle.title) ? bundle.title : bundle.id;
+      cards.push({
+        bundle,
+        refs,
+        item,
+        index,
+        kindKey: bundleKindKey(bundle),
+        sortTitle: titleText.toLowerCase(),
+        searchText: [bundle.title, bundle.id, bundle.summary].filter(isNonEmptyString).join(' ').toLowerCase(),
+      });
+    });
     section.append(grid);
+
+    const emptyEl = el('p', 'empty-state empty-state-neutral filter-empty', 'No bundles match these filters.');
+    emptyEl.hidden = true;
+    section.append(emptyEl);
+
+    const applyFilters = () => {
+      const query = searchInput.value.trim().toLowerCase();
+      const kind = kindSelect.value;
+      let visible = 0;
+      for (const card of cards) {
+        const matchesQuery = query === '' || card.searchText.includes(query);
+        const matchesKind = kind === '' || card.kindKey === kind;
+        const show = matchesQuery && matchesKind;
+        card.item.hidden = !show;
+        if (show) visible += 1;
+      }
+      grid.hidden = visible === 0;
+      emptyEl.hidden = visible !== 0;
+      countEl.textContent = `Showing ${visible} of ${count} ${pluralize(count, 'bundle', 'bundles')}`;
+      const active = query !== '' || kind !== '';
+      clearBtn.hidden = !active;
+      clearBtn.disabled = !active;
+    };
+
+    const applySort = () => {
+      const mode = sortSelect.value;
+      const ordered = cards.slice().sort((a, b) => {
+        if (mode === 'title') {
+          const cmp = a.sortTitle.localeCompare(b.sortTitle, 'en', { sensitivity: 'base' });
+          if (cmp !== 0) return cmp;
+          return a.index - b.index;
+        }
+        if (mode === 'kind') {
+          const rankDiff = kindRank(a.kindKey) - kindRank(b.kindKey);
+          if (rankDiff !== 0) return rankDiff;
+          return a.index - b.index;
+        }
+        return a.index - b.index;
+      });
+      for (const card of ordered) grid.append(card.item);
+    };
+
+    searchInput.addEventListener('input', applyFilters);
+    kindSelect.addEventListener('change', applyFilters);
+    sortSelect.addEventListener('change', applySort);
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      kindSelect.value = '';
+      applyFilters();
+      if (typeof searchInput.focus === 'function') searchInput.focus();
+    });
   }
   frag.append(section);
+  frag.append(buildRuleReference());
 
   viewEl.replaceChildren(frag);
   viewEl.setAttribute('aria-busy', 'false');
@@ -564,6 +835,60 @@ function buildResultsPanel(bundle) {
   return section;
 }
 
+function fallbackCopyText(text) {
+  let area = null;
+  try {
+    area = document.createElement('textarea');
+    area.className = 'copy-fallback-area';
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.setAttribute('aria-hidden', 'true');
+    area.tabIndex = -1;
+    document.body.append(area);
+    if (typeof area.select === 'function') area.select();
+    if (typeof area.setSelectionRange === 'function') area.setSelectionRange(0, text.length);
+    const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false;
+    return copied === true;
+  } catch {
+    return false;
+  } finally {
+    if (area && area.parentNode) area.parentNode.removeChild(area);
+  }
+}
+
+async function copyText(text) {
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      /* clipboard permission denied or unavailable — fall through to the legacy path */
+    }
+  }
+  return fallbackCopyText(text);
+}
+
+function createCopyButton(text, index, total) {
+  const button = el('button', 'copy-button', 'Copy');
+  button.type = 'button';
+  button.setAttribute('aria-label', `Copy command ${index} of ${total}`);
+  let resetTimer = null;
+  button.addEventListener('click', () => {
+    void copyText(text).then((copied) => {
+      if (resetTimer !== null) clearTimeout(resetTimer);
+      button.textContent = copied ? 'Copied' : 'Copy failed';
+      button.classList.toggle('is-copied', copied);
+      button.classList.toggle('is-failed', !copied);
+      resetTimer = setTimeout(() => {
+        button.textContent = 'Copy';
+        button.classList.remove('is-copied', 'is-failed');
+        resetTimer = null;
+      }, 1600);
+    });
+  });
+  return button;
+}
+
 function buildCommandsPanel(bundle) {
   const section = el('section', 'panel');
   section.setAttribute('aria-labelledby', 'commands-heading');
@@ -579,11 +904,13 @@ function buildCommandsPanel(bundle) {
     return section;
   }
 
-  for (const command of commands) {
+  commands.forEach((command, index) => {
+    const row = el('div', 'command-item');
     const block = el('pre', 'code-block');
     block.append(el('code', null, command));
-    section.append(block);
-  }
+    row.append(block, createCopyButton(command, index + 1, commands.length));
+    section.append(row);
+  });
   return section;
 }
 
@@ -604,7 +931,11 @@ function buildArtifactsPanel(bundle) {
   for (const artifact of artifacts) {
     const item = el('li', 'artifact-item');
     const head = el('div', 'artifact-head');
-    if (isNonEmptyString(artifact.role)) head.append(el('span', 'role-chip', artifact.role));
+    if (isNonEmptyString(artifact.role)) {
+      const chip = el('span', 'role-chip', roleLabel(artifact.role));
+      chip.title = artifact.role;
+      head.append(chip);
+    }
 
     const label = artifactLabel(artifact);
     const pathOk = isSafeDataPath(artifact.path);
@@ -1117,6 +1448,333 @@ function renderWasmDiffDetail(loaded, refs) {
   return [];
 }
 
+/* ---------- Policy evaluation rendering ---------- */
+
+function statTile(label, value, className, field) {
+  const item = el('div', `stat${className ? ` ${className}` : ''}`);
+  if (field) item.setAttribute('data-stat', field);
+  item.append(el('dt', 'stat-label', label));
+  const dd = el('dd');
+  if (value && typeof value === 'object' && typeof value.nodeType === 'number') dd.append(value);
+  else dd.textContent = String(value);
+  item.append(dd);
+  return item;
+}
+
+function policyCount(report, key, fallback) {
+  const value = report.counts[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function wasmSeverityCount(report, severity) {
+  if (!report.wasm) return null;
+  const fromCounts = report.counts[`wasm_${severity}`];
+  if (typeof fromCounts === 'number' && Number.isFinite(fromCounts)) return fromCounts;
+  return report.wasm.changes.filter((change) => change.severity === severity).length;
+}
+
+function buildPolicyStatGrid(report) {
+  const grid = el('dl', 'stat-grid policy-stat-grid');
+  grid.append(statTile('Fail on', report.failOn || 'not recorded', 'stat-text', 'fail_on'));
+  grid.append(statTile('Wasm fail on', report.wasmFailOn || 'not recorded', 'stat-text', 'wasm_fail_on'));
+  grid.append(statTile('Evaluated on', report.evaluatedOn || 'not recorded', 'stat-text', 'evaluated_on'));
+  grid.append(statTile('High severity', formatCount(policyCount(report, 'high', 0)), 'stat-high', 'high'));
+  grid.append(statTile('Medium severity', formatCount(policyCount(report, 'medium', 0)), 'stat-medium', 'medium'));
+  grid.append(statTile('Low severity', formatCount(policyCount(report, 'low', 0)), 'stat-low', 'low'));
+  grid.append(statTile('Waived', formatCount(policyCount(report, 'waived', report.waived.length)), 'stat-waived', 'waived'));
+  grid.append(statTile('Ignored', formatCount(policyCount(report, 'ignored', report.ignored.length)), 'stat-ignored', 'ignored'));
+
+  for (const severity of SEVERITIES) {
+    const count = wasmSeverityCount(report, severity);
+    grid.append(statTile(
+      `Wasm changes ${severity}`,
+      count === null ? 'not evaluated' : formatCount(count),
+      count === null ? 'stat-wasm stat-text stat-muted' : `stat-wasm stat-${severity}`,
+      `wasm_${severity}`,
+    ));
+  }
+
+  const scanVerdict = report.scanVerdict
+    ? verdictBadge(report.scanVerdict)
+    : el('span', 'missing', 'not recorded');
+  grid.append(statTile('Scan verdict', scanVerdict, 'stat-badge', 'scan_verdict'));
+  return grid;
+}
+
+function buildPolicyDigestBar(report) {
+  const bar = el('div', 'digest-bar');
+
+  const verdictItem = el('div', 'digest-item');
+  verdictItem.append(el('span', 'field-label', 'Policy verdict'), verdictBadge(report.verdict));
+  bar.append(verdictItem);
+
+  const policyDigest = el('div', 'digest-item digest-wide');
+  policyDigest.append(el('span', 'field-label', 'Policy digest'));
+  if (report.policyDigest) policyDigest.append(el('code', 'hash-value', report.policyDigest));
+  else policyDigest.append(el('span', 'missing', 'not recorded'));
+  bar.append(policyDigest);
+
+  const rawDigest = el('div', 'digest-item digest-wide');
+  rawDigest.append(el('span', 'field-label', 'Raw scan report digest'));
+  if (report.scanReportDigest) rawDigest.append(el('code', 'hash-value', report.scanReportDigest));
+  else rawDigest.append(el('span', 'missing', 'not recorded'));
+  bar.append(rawDigest);
+
+  return bar;
+}
+
+function buildPolicyFailures(failures) {
+  const box = el('div', 'callout callout-fail');
+  box.append(el('strong', 'callout-title', 'Why it failed'));
+  const list = el('ul', 'failure-list');
+  for (const failure of failures) list.append(el('li', null, failure));
+  box.append(list);
+  return box;
+}
+
+function formatFindingLocation(finding) {
+  const file = isNonEmptyString(finding.file) ? finding.file : '';
+  const line = typeof finding.line === 'number' || typeof finding.line === 'string' ? String(finding.line).trim() : '';
+  if (file && line) return `${file}:${line}`;
+  if (file) return file;
+  if (line) return `line ${line}`;
+  return '';
+}
+
+function buildLocationCell(finding) {
+  const td = el('td');
+  const text = formatFindingLocation(finding);
+  if (text) td.append(el('code', 'loc-code', text));
+  else td.append(el('span', 'missing', '—'));
+  return td;
+}
+
+function buildFunctionCell(finding) {
+  const td = el('td');
+  if (isNonEmptyString(finding.function)) td.append(el('code', null, finding.function));
+  else td.append(el('span', 'missing', '—'));
+  return td;
+}
+
+function buildPolicyFindingsTable(findings) {
+  const wrap = createTableWrap('Effective findings');
+  const table = el('table', 'data-table findings-table policy-findings-table');
+  table.append(el('caption', 'sr-only', 'Effective findings'));
+  table.append(createTableHead(['Rule / ID', 'Severity', 'Location', 'Function', 'Explanation']));
+
+  const tbody = el('tbody');
+  for (const finding of findings) {
+    const row = el('tr');
+    row.append(createRuleIdCell(finding));
+    const severityCell = el('td');
+    severityCell.append(createSeverityBadge(finding.severity));
+    row.append(severityCell);
+    row.append(buildLocationCell(finding), buildFunctionCell(finding));
+    row.append(el('td', 'cell-message', isNonEmptyString(finding.message) ? finding.message : '—'));
+    tbody.append(row);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  return wrap;
+}
+
+function buildWaivedFindingsTable(waived) {
+  const wrap = createTableWrap('Waived findings');
+  const table = el('table', 'data-table waived-table');
+  table.append(el('caption', 'sr-only', 'Waived findings'));
+  table.append(createTableHead(['Rule / ID', 'Severity', 'Location', 'Function', 'Reason', 'Expires']));
+
+  const tbody = el('tbody');
+  for (const entry of waived) {
+    const finding = entry.finding;
+    const row = el('tr');
+    row.append(createRuleIdCell(finding));
+    const severityCell = el('td');
+    severityCell.append(createSeverityBadge(finding.severity));
+    row.append(severityCell);
+    row.append(buildLocationCell(finding), buildFunctionCell(finding));
+    row.append(el('td', 'cell-message', entry.reason || '—'));
+    const expiresCell = el('td', 'expires-cell');
+    if (entry.expires) expiresCell.append(el('code', 'expires-code', entry.expires));
+    else expiresCell.append(el('span', 'missing', 'no expiry'));
+    row.append(expiresCell);
+    tbody.append(row);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  return wrap;
+}
+
+function buildIgnoredFindingsTable(ignored) {
+  const wrap = createTableWrap('Ignored findings');
+  const table = el('table', 'data-table ignored-table');
+  table.append(el('caption', 'sr-only', 'Ignored findings'));
+  table.append(createTableHead(['Rule / ID', 'Severity', 'Location', 'Reason']));
+
+  const tbody = el('tbody');
+  for (const entry of ignored) {
+    const finding = entry.finding;
+    const row = el('tr');
+    row.append(createRuleIdCell(finding));
+    const severityCell = el('td');
+    severityCell.append(createSeverityBadge(finding.severity));
+    row.append(severityCell);
+    row.append(buildLocationCell(finding));
+    row.append(el('td', 'cell-message', entry.reason || '—'));
+    tbody.append(row);
+  }
+  table.append(tbody);
+  wrap.append(table);
+  return wrap;
+}
+
+function buildPolicyFindingsSubsection(findings) {
+  const wrap = el('div', 'subsection');
+  const head = el('div', 'subsection-head');
+  head.append(el('h3', 'subsection-title', 'Effective findings'), el('span', 'count-pill', String(findings.length)));
+  wrap.append(head);
+  if (findings.length === 0) wrap.append(el('p', 'empty-state', 'No findings remain after policy overrides and waivers.'));
+  else wrap.append(buildPolicyFindingsTable(findings));
+  return wrap;
+}
+
+function buildPolicyWaivedSubsection(waived) {
+  const wrap = el('div', 'subsection');
+  const head = el('div', 'subsection-head');
+  head.append(el('h3', 'subsection-title', 'Waived findings'), el('span', 'count-pill', String(waived.length)));
+  wrap.append(head);
+  if (waived.length === 0) wrap.append(el('p', 'empty-state empty-state-neutral', 'No findings were waived.'));
+  else wrap.append(buildWaivedFindingsTable(waived));
+  return wrap;
+}
+
+function buildPolicyIgnoredSubsection(ignored) {
+  const wrap = el('div', 'subsection');
+  const head = el('div', 'subsection-head');
+  head.append(el('h3', 'subsection-title', 'Ignored findings'), el('span', 'count-pill', String(ignored.length)));
+  wrap.append(head);
+  if (ignored.length === 0) wrap.append(el('p', 'empty-state empty-state-neutral', 'No findings were ignored by this policy.'));
+  else wrap.append(buildIgnoredFindingsTable(ignored));
+  return wrap;
+}
+
+function buildWaiverListSubsection(title, entries, variant) {
+  const wrap = el('div', 'subsection');
+  const head = el('div', 'subsection-head');
+  head.append(el('h3', 'subsection-title', title), el('span', 'count-pill', String(entries.length)));
+  wrap.append(head);
+
+  const list = el('ul', 'waiver-list');
+  const knownFields = ['waiver_index', 'rule', 'file', 'function', 'line', 'reason', 'expires'];
+  for (const entry of entries) {
+    const li = el('li', 'waiver-item');
+    const hasKnown = knownFields.some((key) => entry[key] !== undefined && entry[key] !== null && entry[key] !== '');
+    if (!hasKnown) {
+      let text;
+      try {
+        text = JSON.stringify(entry);
+      } catch {
+        text = String(entry);
+      }
+      li.append(el('code', null, text));
+      list.append(li);
+      continue;
+    }
+    if (Number.isInteger(entry.waiver_index)) {
+      li.append(el('span', 'waiver-index', `Waiver #${entry.waiver_index}`), document.createTextNode(' — '));
+    }
+    const rule = isNonEmptyString(entry.rule) ? entry.rule : 'unknown rule';
+    const file = isNonEmptyString(entry.file) ? entry.file : 'unknown file';
+    li.append(el('code', null, rule), document.createTextNode(' on '), el('code', null, file));
+    if (isNonEmptyString(entry.function)) {
+      li.append(document.createTextNode(' in '), el('code', null, entry.function));
+    }
+    if (typeof entry.line === 'number' && Number.isFinite(entry.line)) {
+      li.append(document.createTextNode(' line '), el('code', null, String(entry.line)));
+    }
+    const expires = isNonEmptyString(entry.expires) ? entry.expires : null;
+    if (variant === 'expired') {
+      li.append(document.createTextNode(' — expired '), el('code', null, expires || 'no expiry'));
+    } else {
+      li.append(document.createTextNode(' — '), el('span', 'muted', expires ? `expires ${expires}` : 'no expiry'));
+    }
+    if (isNonEmptyString(entry.reason)) {
+      li.append(document.createTextNode(' — '), el('span', 'waiver-reason', entry.reason));
+    }
+    list.append(li);
+  }
+  wrap.append(list);
+  return wrap;
+}
+
+function buildPolicyWasmSubsection(wasm) {
+  const wrap = el('div', 'subsection');
+  const head = el('div', 'subsection-head');
+  head.append(el('h3', 'subsection-title', 'Wasm interface diff'));
+  const variant = wasm.verdict === 'pass' ? 'pass' : wasm.verdict === 'fail' ? 'fail' : 'neutral';
+  head.append(badge(wasm.verdict === 'pass' ? 'PASS' : wasm.verdict === 'fail' ? 'FAIL' : 'UNAVAILABLE', variant));
+  wrap.append(head);
+
+  const hashes = el('div', 'hash-grid');
+  hashes.append(
+    buildHashCard('Baseline wasm SHA-256', wasm.baselineSha256),
+    buildHashCard('Candidate wasm SHA-256', wasm.candidateSha256),
+  );
+  wrap.append(hashes);
+
+  if (wasm.changes.length === 0) {
+    wrap.append(el('p', 'empty-state', 'Interfaces are identical — no wasm interface changes.'));
+  } else {
+    wrap.append(buildDiffTable(wasm.changes));
+  }
+  return wrap;
+}
+
+function buildPolicyConfigSubsection(value, label) {
+  const details = el('details', 'inline-details policy-config-details');
+  details.append(el('summary', null, `Policy configuration (${label})`));
+  const block = el('pre', 'code-block');
+  let text;
+  try {
+    text = JSON.stringify(value, null, 2);
+  } catch {
+    text = String(value);
+  }
+  block.append(el('code', null, text));
+  details.append(block);
+  return details;
+}
+
+function renderPolicyDetail(loaded, refs) {
+  const parsed = parseLoaded(loaded.get('policy-report'), parsePolicyReport);
+  if (parsed.error) {
+    const message = errorMessage(parsed.error);
+    setVerdict(refs.verdictSlot, null);
+    refs.kindBody.replaceChildren(errorCallout(message));
+    return [message];
+  }
+
+  const report = parsed.value;
+  setVerdict(refs.verdictSlot, report.verdict);
+
+  const nodes = [buildPolicyStatGrid(report), buildPolicyDigestBar(report)];
+  if (report.failures.length > 0) nodes.push(buildPolicyFailures(report.failures));
+  nodes.push(buildPolicyFindingsSubsection(report.findings));
+  nodes.push(buildPolicyWaivedSubsection(report.waived));
+  nodes.push(buildPolicyIgnoredSubsection(report.ignored));
+  if (report.expiredWaivers.length > 0) nodes.push(buildWaiverListSubsection('Expired waivers', report.expiredWaivers, 'expired'));
+  if (report.unusedWaivers.length > 0) nodes.push(buildWaiverListSubsection('Unused waivers', report.unusedWaivers, 'unused'));
+  if (report.wasm) nodes.push(buildPolicyWasmSubsection(report.wasm));
+
+  const configEntry = loaded.get('policy-config');
+  if (configEntry && !configEntry.skipped && !configEntry.error && configEntry.value) {
+    nodes.push(buildPolicyConfigSubsection(configEntry.value, artifactLabel(configEntry.artifact)));
+  }
+
+  refs.kindBody.replaceChildren(...nodes);
+  return [];
+}
+
 async function hydrateDetail(bundle, token, refs) {
   const specs = DETAIL_ARTIFACTS[bundle.kind];
   if (!specs) {
@@ -1134,6 +1792,7 @@ async function hydrateDetail(bundle, token, refs) {
   if (bundle.kind === 'scan') errors = renderScanDetail(loaded, refs);
   else if (bundle.kind === 'attestation') errors = renderAttestationDetail(loaded, refs);
   else if (bundle.kind === 'verify-mismatch') errors = renderVerifyMismatchDetail(bundle, loaded, refs);
+  else if (bundle.kind === 'policy') errors = renderPolicyDetail(loaded, refs);
   else errors = renderWasmDiffDetail(loaded, refs);
 
   refs.kindBody.setAttribute('aria-busy', 'false');

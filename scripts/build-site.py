@@ -6,6 +6,10 @@ the raw outputs into `<out>/data/`, copies the static frontend from `site/`,
 and records artifact hashes, exit codes and reproducible commands in
 `<out>/data/manifest.json`.
 
+Scan bundles also carry the SARIF 2.1.0 output (`report.sarif`) and policy
+bundles record `guard policy check` reports evaluated on a fixed `--today`
+date so every artifact is reproducible.
+
 Static site only: nothing here talks to a network or a chain. `guard attest`
 is run WITHOUT --broadcast, so receipts are offline demonstrations.
 """
@@ -23,7 +27,19 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_FILES = ("index.html", "style.css", "app.js")
-DASHBOARD_SCHEMA = "proofgate-dashboard/1"
+DASHBOARD_SCHEMA = "proofgate-dashboard/2"
+TODAY = "2026-12-22"
+RULE_IDS = (
+    "upgrade-unprotected",
+    "auth-removed",
+    "auth-added",
+    "storage-key-drift",
+    "storage-key-type-changed",
+    "entrypoint-removed",
+    "entrypoint-visibility-changed",
+    "entrypoint-signature-changed",
+    "enum-variant-drift",
+)
 
 BASELINE_REMEDIATED = "fixtures/remediated/baseline"
 CANDIDATE_REMEDIATED = "fixtures/remediated/candidate"
@@ -96,6 +112,84 @@ def load_json(path: Path) -> dict:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         fail(f"cannot read JSON artifact {path}: {exc}")
+
+
+def policy_bundle(
+    *,
+    out_dir: Path,
+    guard: Guard,
+    bundle_id: str,
+    title: str,
+    summary: str,
+    notes: str,
+    config_rel: str,
+    baseline: str,
+    candidate: str,
+    baseline_wasm: str | None,
+    candidate_wasm: str | None,
+    expect_exit: int,
+) -> tuple[dict[str, object], dict]:
+    """Run `guard policy check`, compare stdout to --out, and build the bundle."""
+    report_rel = f"data/{bundle_id}/policy-report.json"
+    config_out_rel = f"data/{bundle_id}/policy.json"
+    config_src = REPO_ROOT / config_rel
+    if not config_src.is_file():
+        fail(f"{bundle_id}: policy config missing: {config_rel}")
+    write_text(out_dir / config_out_rel, config_src.read_text(encoding="utf-8"))
+
+    check_args = [
+        "policy",
+        "check",
+        "--config",
+        config_rel,
+        "--baseline",
+        baseline,
+        "--candidate",
+        candidate,
+    ]
+    if (baseline_wasm is None) != (candidate_wasm is None):
+        fail(f"{bundle_id}: baseline_wasm and candidate_wasm must be provided together")
+    if baseline_wasm is not None and candidate_wasm is not None:
+        check_args += [
+            "--baseline-wasm",
+            baseline_wasm,
+            "--candidate-wasm",
+            candidate_wasm,
+        ]
+    run_args = [
+        *check_args,
+        "--format",
+        "json",
+        "--out",
+        str(out_dir / report_rel),
+        "--today",
+        TODAY,
+    ]
+    proc = guard.run(run_args, expect_exit, f"policy check {bundle_id}")
+    try:
+        printed = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        fail(f"{bundle_id}: policy stdout was not JSON: {exc}\nstdout:\n{proc.stdout}")
+    report = load_json(out_dir / report_rel)
+    if printed != report:
+        fail(f"{bundle_id}: stdout JSON differs from --out artifact")
+    if report.get("evaluated_on") != TODAY:
+        fail(f"{bundle_id}: expected evaluated_on {TODAY}, got {report.get('evaluated_on')}")
+
+    bundle: dict[str, object] = {
+        "id": bundle_id,
+        "title": title,
+        "kind": "policy",
+        "summary": summary,
+        "notes": notes,
+        "commands": ["guard " + " ".join([*check_args, "--today", TODAY])],
+        "artifacts": [
+            artifact(out_dir, report_rel, "policy-report", "policy-report.json"),
+            artifact(out_dir, config_out_rel, "policy-config", "policy.json"),
+        ],
+        "results": [{"label": "guard policy check", "exit_code": expect_exit}],
+    }
+    return bundle, report
 
 
 def main() -> int:
@@ -187,6 +281,45 @@ def main() -> int:
             fail(f"{bundle_id}: expected verdict {expect_verdict}, got {report.get('verdict')}")
         if len(report.get("findings", [])) != expect_findings:
             fail(f"{bundle_id}: expected {expect_findings} findings, got {len(report.get('findings', []))}")
+
+        sarif_rel = f"data/{bundle_id}/report.sarif"
+        guard.run(
+            [
+                "scan",
+                "--baseline",
+                baseline,
+                "--candidate",
+                candidate,
+                "--format",
+                "sarif",
+                "--sarif-out",
+                str(out_dir / sarif_rel),
+            ],
+            expect_exit,
+            f"scan sarif {bundle_id}",
+        )
+        sarif = load_json(out_dir / sarif_rel)
+        if sarif.get("version") != "2.1.0":
+            fail(f"{bundle_id}: expected SARIF version 2.1.0, got {sarif.get('version')!r}")
+        runs = sarif.get("runs")
+        if not isinstance(runs, list) or len(runs) != 1:
+            fail(f"{bundle_id}: expected exactly one SARIF run")
+        driver = (runs[0].get("tool") or {}).get("driver") or {}
+        if driver.get("version") != version_text.split()[1]:
+            fail(
+                f"{bundle_id}: expected SARIF driver version {version_text.split()[1]}, "
+                f"got {driver.get('version')!r}"
+            )
+        sarif_results = runs[0].get("results") or []
+        if len(sarif_results) != len(report.get("findings", [])):
+            fail(
+                f"{bundle_id}: SARIF results ({len(sarif_results)}) do not match "
+                f"report findings ({len(report.get('findings', []))})"
+            )
+        for result in sarif_results:
+            if result.get("ruleId") not in RULE_IDS:
+                fail(f"{bundle_id}: SARIF result has unknown ruleId {result.get('ruleId')!r}")
+
         bundles.append(
             {
                 "id": bundle_id,
@@ -194,8 +327,17 @@ def main() -> int:
                 "kind": "scan",
                 "summary": summary,
                 "notes": "",
-                "commands": [f"guard scan --baseline {baseline} --candidate {candidate}"],
-                "artifacts": [artifact(out_dir, rel, "report", "report.json")],
+                "commands": [
+                    f"guard scan --baseline {baseline} --candidate {candidate}",
+                    (
+                        f"guard scan --baseline {baseline} --candidate {candidate} "
+                        "--format sarif --sarif-out report.sarif"
+                    ),
+                ],
+                "artifacts": [
+                    artifact(out_dir, rel, "report", "report.json"),
+                    artifact(out_dir, sarif_rel, "sarif", "report.sarif"),
+                ],
                 "results": [{"label": "guard scan", "exit_code": expect_exit}],
             }
         )
@@ -415,6 +557,144 @@ def main() -> int:
                 "results": [{"label": "guard wasm diff", "exit_code": expect_exit}],
             }
         )
+
+    # --- 8-10: policy-as-code gate (E12) ---------------------------------------
+    strict_bundle, strict_report = policy_bundle(
+        out_dir=out_dir,
+        guard=guard,
+        bundle_id="policy-strict-vulnerable",
+        title="Policy gate (strict): vulnerable pair fails",
+        summary=(
+            "examples/policy/strict.json sets fail_on=medium and is evaluated against the "
+            "vulnerable fixture pair. The policy gate must fail with 6 effective findings."
+        ),
+        notes=(
+            "The strict policy fails at fail_on=medium, which is stricter than the scanner's "
+            "default high threshold (the scan itself also fails on high findings). This is an "
+            "offline local policy evaluation only: no chain or registry interaction is involved."
+        ),
+        config_rel="examples/policy/strict.json",
+        baseline=BASELINE_VULNERABLE,
+        candidate=CANDIDATE_VULNERABLE,
+        baseline_wasm=None,
+        candidate_wasm=None,
+        expect_exit=1,
+    )
+    if strict_report.get("verdict") != "fail":
+        fail(f"policy-strict-vulnerable: expected verdict fail, got {strict_report.get('verdict')!r}")
+    strict_scan = strict_report.get("scan") or {}
+    if len(strict_scan.get("findings", [])) != 6:
+        fail(
+            "policy-strict-vulnerable: expected 6 effective findings, "
+            f"got {len(strict_scan.get('findings', []))}"
+        )
+    if len(strict_scan.get("waived", [])) != 0:
+        fail("policy-strict-vulnerable: expected 0 waived findings")
+    if len(strict_scan.get("ignored", [])) != 0:
+        fail("policy-strict-vulnerable: expected 0 ignored findings")
+    if strict_report.get("wasm") is not None:
+        fail("policy-strict-vulnerable: expected wasm to be null")
+    if not strict_report.get("failures"):
+        fail("policy-strict-vulnerable: expected non-empty failures")
+    bundles.append(strict_bundle)
+
+    remediated_bundle, remediated_report = policy_bundle(
+        out_dir=out_dir,
+        guard=guard,
+        bundle_id="policy-remediated-pass",
+        title="Policy gate (remediated pair + compatible wasm diff) passes",
+        summary=(
+            "examples/policy/strict.json on the remediated fixture pair with the guarded -> "
+            "candidate wasm diff. The policy gate must pass with zero findings and zero wasm changes."
+        ),
+        notes=(
+            "The strict policy (fail_on=medium) passes on the remediated pair and the wasm "
+            "interface gate passes with zero changes between contracts/prebuilt/guarded.wasm and "
+            "contracts/prebuilt/candidate.wasm. Offline local policy evaluation only; no chain "
+            "or registry interaction is involved."
+        ),
+        config_rel="examples/policy/strict.json",
+        baseline=BASELINE_REMEDIATED,
+        candidate=CANDIDATE_REMEDIATED,
+        baseline_wasm="contracts/prebuilt/guarded.wasm",
+        candidate_wasm="contracts/prebuilt/candidate.wasm",
+        expect_exit=0,
+    )
+    if remediated_report.get("verdict") != "pass":
+        fail(
+            "policy-remediated-pass: expected verdict pass, "
+            f"got {remediated_report.get('verdict')!r}"
+        )
+    remediated_scan = remediated_report.get("scan") or {}
+    if len(remediated_scan.get("findings", [])) != 0:
+        fail(
+            "policy-remediated-pass: expected 0 effective findings, "
+            f"got {len(remediated_scan.get('findings', []))}"
+        )
+    remediated_wasm = remediated_report.get("wasm")
+    if not isinstance(remediated_wasm, dict):
+        fail("policy-remediated-pass: expected wasm diff report, got null")
+    if remediated_wasm.get("verdict") != "pass":
+        fail(
+            f"policy-remediated-pass: expected wasm verdict pass, got {remediated_wasm.get('verdict')!r}"
+        )
+    if len(remediated_wasm.get("changes", [])) != 0:
+        fail(
+            "policy-remediated-pass: expected 0 wasm changes, "
+            f"got {len(remediated_wasm.get('changes', []))}"
+        )
+    if remediated_report.get("failures"):
+        fail("policy-remediated-pass: expected empty failures")
+    bundles.append(remediated_bundle)
+
+    waiver_bundle, waiver_report = policy_bundle(
+        out_dir=out_dir,
+        guard=guard,
+        bundle_id="policy-waiver-demo",
+        title="Policy waiver applied: one hazard waived, the rest still fail",
+        summary=(
+            "examples/policy/waiver-demo.json waives upgrade-unprotected in src/lib.rs "
+            "(function upgrade) until 2027-12-31. Evaluated on 2026-12-22, the waiver moves one "
+            "finding to waived and the remaining 5 findings still fail the gate."
+        ),
+        notes=(
+            "A waiver is an explicit, auditable suppression with a mandatory reason and expiry "
+            "date. This demo is evaluated with --today 2026-12-22 while the waiver expires "
+            "2027-12-31, so it is active: one upgrade-unprotected finding in src/lib.rs "
+            "(function upgrade) is waived and the remaining 5 hazards still fail the strict "
+            "fail_on=medium gate. Offline local policy evaluation only; no chain or registry "
+            "interaction is involved."
+        ),
+        config_rel="examples/policy/waiver-demo.json",
+        baseline=BASELINE_VULNERABLE,
+        candidate=CANDIDATE_VULNERABLE,
+        baseline_wasm=None,
+        candidate_wasm=None,
+        expect_exit=1,
+    )
+    if waiver_report.get("verdict") != "fail":
+        fail(f"policy-waiver-demo: expected verdict fail, got {waiver_report.get('verdict')!r}")
+    waiver_scan = waiver_report.get("scan") or {}
+    if len(waiver_scan.get("findings", [])) != 5:
+        fail(
+            f"policy-waiver-demo: expected 5 effective findings, got {len(waiver_scan.get('findings', []))}"
+        )
+    waived = waiver_scan.get("waived", [])
+    if len(waived) != 1:
+        fail(f"policy-waiver-demo: expected 1 waived finding, got {len(waived)}")
+    if waived[0].get("waiver_index") != 0:
+        fail(
+            f"policy-waiver-demo: expected waived[0].waiver_index 0, got {waived[0].get('waiver_index')!r}"
+        )
+    if len(waiver_scan.get("ignored", [])) != 0:
+        fail("policy-waiver-demo: expected 0 ignored findings")
+    if waiver_report.get("wasm") is not None:
+        fail("policy-waiver-demo: expected wasm to be null")
+    if not waiver_report.get("failures"):
+        fail("policy-waiver-demo: expected non-empty failures")
+    if waiver_report.get("expired_waivers"):
+        fail("policy-waiver-demo: expected no expired waivers on 2026-12-22")
+    bundles.append(waiver_bundle)
 
     manifest = {
         "schema_version": DASHBOARD_SCHEMA,

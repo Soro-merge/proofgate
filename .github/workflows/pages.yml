@@ -8,6 +8,7 @@ on:
       - 'scripts/build-site.py'
       - 'fixtures/**'
       - 'contracts/prebuilt/**'
+      - 'examples/policy/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

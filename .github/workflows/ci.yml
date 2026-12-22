@@ -44,6 +44,57 @@ jobs:
       - name: build CLI
         run: cargo build --release -p guard
 
+      - name: policy gate and SARIF smoke checks
+        run: |
+          set -euo pipefail
+          GUARD=./target/release/guard
+
+          # strict policy on the vulnerable pair: exit 1, fail, 6 effective findings
+          set +e
+          "$GUARD" policy check --config examples/policy/strict.json \
+            --baseline fixtures/vulnerable/baseline \
+            --candidate fixtures/vulnerable/candidate \
+            --format json --out /tmp/proofgate-policy-strict-vuln.json > /dev/null
+          CODE=$?
+          set -e
+          test "$CODE" -eq 1 || { echo "strict policy on vulnerable pair: expected exit 1, got $CODE"; exit 1; }
+          jq -e '.verdict=="fail" and (.scan.findings|length)==6' /tmp/proofgate-policy-strict-vuln.json > /dev/null || { echo "strict policy vulnerable report assertions failed"; exit 1; }
+
+          # strict policy on the remediated pair with compatible wasm diff: exit 0, pass
+          set +e
+          "$GUARD" policy check --config examples/policy/strict.json \
+            --baseline fixtures/remediated/baseline \
+            --candidate fixtures/remediated/candidate \
+            --baseline-wasm contracts/prebuilt/guarded.wasm \
+            --candidate-wasm contracts/prebuilt/candidate.wasm \
+            --format json --out /tmp/proofgate-policy-remediated.json > /dev/null
+          CODE=$?
+          set -e
+          test "$CODE" -eq 0 || { echo "strict policy on remediated pair: expected exit 0, got $CODE"; exit 1; }
+          jq -e '.verdict=="pass" and (.scan.findings|length)==0 and .wasm.verdict=="pass" and (.wasm.changes|length)==0' /tmp/proofgate-policy-remediated.json > /dev/null || { echo "strict policy remediated report assertions failed"; exit 1; }
+
+          # waiver demo: one hazard waived, 5 effective findings, still fails
+          set +e
+          "$GUARD" policy check --config examples/policy/waiver-demo.json \
+            --baseline fixtures/vulnerable/baseline \
+            --candidate fixtures/vulnerable/candidate \
+            --format json --out /tmp/proofgate-policy-waiver.json --today 2026-12-22 > /dev/null
+          CODE=$?
+          set -e
+          test "$CODE" -eq 1 || { echo "waiver demo policy: expected exit 1, got $CODE"; exit 1; }
+          jq -e '.verdict=="fail" and (.scan.waived|length)==1 and (.scan.findings|length)==5' /tmp/proofgate-policy-waiver.json > /dev/null || { echo "waiver demo report assertions failed"; exit 1; }
+
+          # SARIF 2.1.0 output on the vulnerable pair: 9 rules, 6 results
+          set +e
+          "$GUARD" scan --baseline fixtures/vulnerable/baseline \
+            --candidate fixtures/vulnerable/candidate \
+            --format sarif --sarif-out /tmp/proofgate-vuln.sarif > /dev/null
+          CODE=$?
+          set -e
+          test "$CODE" -eq 1 || { echo "SARIF scan on vulnerable pair: expected exit 1, got $CODE"; exit 1; }
+          jq -e '.version=="2.1.0" and (.runs[0].tool.driver.rules|length)==9 and (.runs[0].results|length)==6' /tmp/proofgate-vuln.sarif > /dev/null || { echo "SARIF report assertions failed"; exit 1; }
+          echo "policy gate and SARIF smoke checks passed"
+
       - name: build read-only dashboard site (verifies real guard outputs)
         run: python3 scripts/build-site.py --guard target/release/guard --out public
 

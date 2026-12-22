@@ -50,6 +50,18 @@ inputs:
     description: "Prefix for uploaded workflow artifacts"
     required: false
     default: "proofgate-report"
+  config:
+    description: "Path to a proofgate policy JSON (enables the policy gate)"
+    required: false
+    default: ""
+  baseline-wasm:
+    description: "Path to the baseline wasm for the policy wasm diff gate (requires candidate-wasm)"
+    required: false
+    default: ""
+  candidate-wasm:
+    description: "Path to the candidate wasm for the policy wasm diff gate (requires baseline-wasm)"
+    required: false
+    default: ""
 
 outputs:
   verdict:
@@ -67,6 +79,21 @@ outputs:
   receipt-path:
     description: "Path to the attestation receipt (empty if attestation inputs were not supplied)"
     value: ${{ steps.attest.outputs.receipt }}
+  sarif-path:
+    description: "Path to the SARIF 2.1.0 scan report"
+    value: ${{ steps.sarif.outputs.sarif-path }}
+  policy-verdict:
+    description: "pass or fail from the policy gate (empty if config was not supplied)"
+    value: ${{ steps.policy.outputs.verdict }}
+  policy-digest:
+    description: "Deterministic digest of the policy report (empty if config was not supplied)"
+    value: ${{ steps.policy.outputs.digest }}
+  policy-report-path:
+    description: "Path to the policy JSON report (empty if config was not supplied)"
+    value: ${{ steps.policy.outputs.report }}
+  policy-exit-code:
+    description: "guard policy check exit code (0 pass, 1 fail; empty if config was not supplied)"
+    value: ${{ steps.policy.outputs.exit-code }}
 
 runs:
   using: "composite"
@@ -127,6 +154,32 @@ runs:
         } >> "$GITHUB_OUTPUT"
         echo "Proofgate verdict: $VERDICT (exit $CODE)"
 
+    - name: Generate SARIF report
+      id: sarif
+      shell: bash
+      run: |
+        set +e
+        ./guard scan \
+          --baseline "${{ inputs.path }}" \
+          --candidate "${{ inputs.candidate-path }}" \
+          --format sarif \
+          --sarif-out report.sarif > /dev/null 2> sarif-stderr.log
+        CODE=$?
+        set -e
+        cat sarif-stderr.log >&2 || true
+        if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 1 ]; then
+          echo "Proofgate: unexpected guard SARIF exit code $CODE" >&2
+          cat sarif-stderr.log >&2 || true
+          exit "$CODE"
+        fi
+        if [ ! -s report.sarif ]; then
+          echo "Proofgate: guard scan produced no SARIF report (exit $CODE)" >&2
+          cat sarif-stderr.log >&2 || true
+          exit 2
+        fi
+        echo "sarif-path=report.sarif" >> "$GITHUB_OUTPUT"
+        echo "Proofgate SARIF written: report.sarif (exit $CODE)"
+
     - name: Annotate findings
       shell: bash
       run: |
@@ -159,12 +212,56 @@ runs:
           echo "exit-code=$CODE"
         } >> "$GITHUB_OUTPUT"
 
+    - name: Run policy gate
+      id: policy
+      if: ${{ inputs.config != '' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        ARGS=(policy check --config "${{ inputs.config }}" --baseline "${{ inputs.path }}" --candidate "${{ inputs.candidate-path }}" --format json --out policy-report.json)
+        BASELINE_WASM="${{ inputs.baseline-wasm }}"
+        CANDIDATE_WASM="${{ inputs.candidate-wasm }}"
+        if [ -n "$BASELINE_WASM" ] || [ -n "$CANDIDATE_WASM" ]; then
+          if [ -z "$BASELINE_WASM" ] || [ -z "$CANDIDATE_WASM" ]; then
+            echo "::error title=Proofgate::baseline-wasm and candidate-wasm must be provided together"
+            exit 2
+          fi
+          ARGS+=(--baseline-wasm "$BASELINE_WASM" --candidate-wasm "$CANDIDATE_WASM")
+        fi
+        set +e
+        ./guard "${ARGS[@]}" > policy-stdout.json 2> policy-stderr.log
+        CODE=$?
+        set -e
+        cat policy-stderr.log >&2 || true
+        if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 1 ]; then
+          echo "Proofgate: unexpected policy exit code $CODE" >&2
+          cat policy-stderr.log >&2 || true
+          exit "$CODE"
+        fi
+        if [ ! -s policy-report.json ]; then
+          echo "Proofgate: guard policy check produced no report (exit $CODE)" >&2
+          cat policy-stderr.log >&2 || true
+          exit 2
+        fi
+        VERDICT=$(jq -r .verdict policy-report.json)
+        DIGEST=$(jq -r .policy_digest policy-report.json)
+        {
+          echo "verdict=$VERDICT"
+          echo "digest=$DIGEST"
+          echo "report=policy-report.json"
+          echo "exit-code=$CODE"
+        } >> "$GITHUB_OUTPUT"
+        echo "Proofgate policy verdict: $VERDICT (exit $CODE, digest $DIGEST)"
+        jq -r '.failures[]?' policy-report.json || true
+
     - name: Upload report as artifact
       if: ${{ always() && steps.scan.outputs.report != '' }}
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.artifact-name }}
-        path: report.json
+        path: |
+          report.json
+          report.sarif
         retention-days: 30
 
     - name: Upload receipt as artifact
@@ -175,9 +272,24 @@ runs:
         path: receipt.json
         retention-days: 30
 
+    - name: Upload policy report as artifact
+      if: ${{ always() && steps.policy.outputs.report != '' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}-policy
+        path: policy-report.json
+        retention-days: 30
+
     - name: Enforce scan verdict
       if: ${{ steps.scan.outputs.exit-code != '0' }}
       shell: bash
       run: |
         echo "::error title=Proofgate::Upgrade hazards detected (verdict=${{ steps.scan.outputs.verdict }}, exit=${{ steps.scan.outputs.exit-code }}). See the uploaded report artifact."
+        exit 1
+
+    - name: Enforce policy verdict
+      if: ${{ steps.policy.outputs.exit-code != '' && steps.policy.outputs.exit-code != '0' }}
+      shell: bash
+      run: |
+        echo "::error title=Proofgate policy::Policy gate failed (verdict=${{ steps.policy.outputs.verdict }}, exit=${{ steps.policy.outputs.exit-code }}). See the uploaded policy report and findings above."
         exit 1
