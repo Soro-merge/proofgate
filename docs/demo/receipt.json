@@ -5,14 +5,14 @@
   "contract_id": "CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F",
   "admin_id": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5",
   "wasm_hash": "69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51",
-  "report_digest": "bc300c4e2289f82bbf7192c3468c99bb08d2cffd8d3b8f30fbbaeac7b531fec2",
-  "tool_binary_hash": "759f9f7e46b6221c30e2155eced02730290bf7f70c6cf7d76eb7d2096ecd3fc7",
-  "tool_version": "2.0.0",
+  "report_digest": "554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1",
+  "tool_binary_hash": "e31dab2cb637421fdeb6e800b9dc82ce3cb05adaaeb2b716571eb4ce3f2c5489",
+  "tool_version": "3.0.0",
   "severity_counts": {
     "high": 0,
     "medium": 0,
     "low": 0
   },
   "verdict": "pass",
-  "invoke_command": "stellar contract invoke --id CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --source-account guard-attester3 --network testnet -- attest --attester <ATTESTER_ADDRESS> --contract_id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --wasm_hash 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 --pass true --tool_version \"2.0.0\" --admin_id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5"
+  "invoke_command": "stellar contract invoke --id CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --source-account guard-attester3 --network testnet -- attest --attester <ATTESTER_ADDRESS> --contract_id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --wasm_hash 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 --pass true --tool_version \"3.0.0\" --admin_id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5"
 }

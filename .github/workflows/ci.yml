@@ -67,24 +67,32 @@ jobs:
             --candidate fixtures/remediated/candidate \
             --baseline-wasm contracts/prebuilt/guarded.wasm \
             --candidate-wasm contracts/prebuilt/candidate.wasm \
-            --format json --out /tmp/proofgate-policy-remediated.json > /dev/null
+            --format json --out /tmp/proofgate-policy-remediated.json \
+            --sarif-out /tmp/proofgate-policy-remediated.sarif \
+            --summary-out /tmp/proofgate-policy-remediated.md > /dev/null
           CODE=$?
           set -e
           test "$CODE" -eq 0 || { echo "strict policy on remediated pair: expected exit 0, got $CODE"; exit 1; }
           jq -e '.verdict=="pass" and (.scan.findings|length)==0 and .wasm.verdict=="pass" and (.wasm.changes|length)==0' /tmp/proofgate-policy-remediated.json > /dev/null || { echo "strict policy remediated report assertions failed"; exit 1; }
+          jq -e '.version=="2.1.0" and (.runs[0].tool.driver.rules|length)==20 and (.runs[0].results|length)==0 and .runs[0].properties.policy_verdict=="pass"' /tmp/proofgate-policy-remediated.sarif > /dev/null || { echo "policy SARIF assertions failed"; exit 1; }
+          grep -q '^# Proofgate policy check: PASS$' /tmp/proofgate-policy-remediated.md || { echo "policy summary PASS heading missing"; exit 1; }
 
-          # waiver demo: one hazard waived, 5 effective findings, still fails
+          # waiver demo: one hazard waived, 5 effective findings, still fails; SARIF has 1 suppression, summary says FAIL
           set +e
           "$GUARD" policy check --config examples/policy/waiver-demo.json \
             --baseline fixtures/vulnerable/baseline \
             --candidate fixtures/vulnerable/candidate \
-            --format json --out /tmp/proofgate-policy-waiver.json --today 2026-12-22 > /dev/null
+            --format json --out /tmp/proofgate-policy-waiver.json \
+            --sarif-out /tmp/proofgate-waiver.sarif \
+            --summary-out /tmp/proofgate-waiver.md --today 2026-12-23 > /dev/null
           CODE=$?
           set -e
           test "$CODE" -eq 1 || { echo "waiver demo policy: expected exit 1, got $CODE"; exit 1; }
           jq -e '.verdict=="fail" and (.scan.waived|length)==1 and (.scan.findings|length)==5' /tmp/proofgate-policy-waiver.json > /dev/null || { echo "waiver demo report assertions failed"; exit 1; }
+          jq -e '.version=="2.1.0" and (.runs[0].tool.driver.rules|length)==20 and (.runs[0].results|length)==6 and ([.runs[0].results[] | select(has("suppressions"))] | length)==1' /tmp/proofgate-waiver.sarif > /dev/null || { echo "waiver policy SARIF assertions failed"; exit 1; }
+          grep -q '^# Proofgate policy check: FAIL$' /tmp/proofgate-waiver.md || { echo "policy summary FAIL heading missing"; exit 1; }
 
-          # SARIF 2.1.0 output on the vulnerable pair: 9 rules, 6 results
+          # SARIF 2.1.0 scan output on the vulnerable pair: 10 rules, 6 results
           set +e
           "$GUARD" scan --baseline fixtures/vulnerable/baseline \
             --candidate fixtures/vulnerable/candidate \
@@ -92,11 +100,59 @@ jobs:
           CODE=$?
           set -e
           test "$CODE" -eq 1 || { echo "SARIF scan on vulnerable pair: expected exit 1, got $CODE"; exit 1; }
-          jq -e '.version=="2.1.0" and (.runs[0].tool.driver.rules|length)==9 and (.runs[0].results|length)==6' /tmp/proofgate-vuln.sarif > /dev/null || { echo "SARIF report assertions failed"; exit 1; }
-          echo "policy gate and SARIF smoke checks passed"
+          jq -e '.version=="2.1.0" and (.runs[0].tool.driver.rules|length)==10 and (.runs[0].results|length)==6' /tmp/proofgate-vuln.sarif > /dev/null || { echo "SARIF report assertions failed"; exit 1; }
+
+          # v3 scanner: helper-delegated auth + cfg(test) exclusion clean; type changes detected
+          "$GUARD" scan --baseline fixtures/auth-helper/baseline \
+            --candidate fixtures/auth-helper/candidate \
+            --format json --out /tmp/proofgate-auth-helper.json > /dev/null
+          jq -e '.verdict=="pass" and (.findings|length)==0 and .summary.files_scanned==2' /tmp/proofgate-auth-helper.json > /dev/null || { echo "auth-helper scan assertions failed"; exit 1; }
+          "$GUARD" scan --baseline fixtures/type-break/baseline \
+            --candidate fixtures/type-break/candidate \
+            --format json --out /tmp/proofgate-type-break.json > /dev/null
+          jq -e '.verdict=="pass" and (.findings|length)==2 and .summary.medium==2 and ([.findings[] | select(.rule=="entrypoint-type-changed" and .severity=="medium")] | length)==2' /tmp/proofgate-type-break.json > /dev/null || { echo "type-break scan assertions failed"; exit 1; }
+
+          # strict policy on the type-break pair: exit 1, 2 effective medium findings
+          set +e
+          "$GUARD" policy check --config examples/policy/strict.json \
+            --baseline fixtures/type-break/baseline \
+            --candidate fixtures/type-break/candidate \
+            --format json --out /tmp/proofgate-policy-type-break.json \
+            --sarif-out /tmp/proofgate-type-break.sarif --today 2026-12-23 > /dev/null
+          CODE=$?
+          set -e
+          test "$CODE" -eq 1 || { echo "strict policy on type-break pair: expected exit 1, got $CODE"; exit 1; }
+          jq -e '.verdict=="fail" and (.scan.findings|length)==2 and .counts.medium==2' /tmp/proofgate-policy-type-break.json > /dev/null || { echo "type-break policy report assertions failed"; exit 1; }
+          jq -e '(.runs[0].tool.driver.rules|length)==20 and (.runs[0].results|length)==2 and ([.runs[0].results[] | select(.ruleId=="entrypoint-type-changed" and .level=="warning" and .ruleIndex==9)] | length)==2' /tmp/proofgate-type-break.sarif > /dev/null || { echo "type-break policy SARIF assertions failed"; exit 1; }
+
+          # policy init: nested dirs, schema-valid, refuses overwrite without --force, round-trips through policy check
+          rm -rf /tmp/proofgate-init
+          "$GUARD" policy init --out /tmp/proofgate-init/nested/policy.json > /dev/null
+          test -s /tmp/proofgate-init/nested/policy.json
+          python3 scripts/validate-schemas.py --data-dir /tmp/proofgate-init > /dev/null || { echo "policy init output failed schema validation"; exit 1; }
+          set +e
+          "$GUARD" policy init --out /tmp/proofgate-init/nested/policy.json > /dev/null 2>&1
+          CODE=$?
+          set -e
+          test "$CODE" -eq 2 || { echo "policy init overwrite: expected exit 2, got $CODE"; exit 1; }
+          "$GUARD" policy init --out /tmp/proofgate-init/nested/policy.json --force > /dev/null
+          "$GUARD" policy check --config /tmp/proofgate-init/nested/policy.json \
+            --baseline fixtures/remediated/baseline \
+            --candidate fixtures/remediated/candidate \
+            --format json --out /tmp/proofgate-init-check.json --today 2026-12-23 > /dev/null
+          jq -e '.verdict=="pass" and (.scan.findings|length)==0' /tmp/proofgate-init-check.json > /dev/null || { echo "policy init round-trip failed"; exit 1; }
+          echo "policy gate, v3 scanner, policy init and SARIF smoke checks passed"
 
       - name: build read-only dashboard site (verifies real guard outputs)
         run: python3 scripts/build-site.py --guard target/release/guard --out public
+
+      - name: install jsonschema
+        run: python3 -m pip install --disable-pip-version-check jsonschema==4.26.0
+
+      - name: validate JSON schemas and real artifacts
+        run: |
+          python3 scripts/validate-schemas.py
+          python3 scripts/validate-schemas.py --data-dir public/data
 
       - name: demo (offline replay)
         run: |

@@ -9,11 +9,11 @@ on-chain policy with a different registry design.
 ```
 crates/guard/
   src/
-    main.rs        # CLI entry point (scan / policy check / attest / verify / wasm)
-    scan.rs        # Source-level diffing (baseline vs candidate) + the 9 rules
+    main.rs        # CLI entry point (scan / policy check / policy init / attest / verify / wasm)
+    scan.rs        # Source-level diffing (baseline vs candidate) + the 10 rules
     report.rs      # Shared types, the deterministic digest, the receipt schema
-    sarif.rs       # SARIF 2.1.0 rendering + the 9-rule catalogue metadata
-    policy.rs      # proofgate-policy/1 validation, evaluation, proofgate-policy-report/1
+    sarif.rs       # SARIF 2.1.0 rendering + the 10-rule scan catalogue and 10-rule wasm catalogue
+    policy.rs      # proofgate-policy/1 validation, evaluation, proofgate-policy-report/1, Markdown summary, init
     wasm.rs        # contractspecv0 decoding, interface diffing
     chain.rs       # Receipt building, broadcast and recompute verification
 ```
@@ -69,7 +69,11 @@ In `crates/guard/src/sarif.rs`, append a `RuleMeta` to `RULES` with the id,
 default severity, `short_description` and `full_description`. The catalogue is
 ordered; `ruleIndex` in every SARIF result is the index into this table, and
 `policy.rs` uses `sarif::is_known_rule()` to validate policy rule ids — so a
-rule missing from `RULES` cannot be waived or overridden.
+rule missing from `RULES` cannot be waived or overridden. The policy SARIF
+document (`render_policy`) lists the 10 scan rules at index 0–9 followed by the
+10 wasm rules from `WASM_RULES` at index 10–19, so adding a scan rule shifts
+the wasm rule indexes — update `scripts/build-site.py`'s policy SARIF
+assertions and the CI smoke checks deliberately.
 
 ### 4. Write tests
 
@@ -79,8 +83,9 @@ In the `scan.rs` test module, add:
 - A golden digest test: run scan twice, assert digests match
 
 Check fixture expectations too: `scripts/build-site.py` asserts the vulnerable
-pair yields exactly 6 findings and the remediated pair 0, and `ci.yml` smoke
-checks assert SARIF result counts (9 rules, 6 results on the vulnerable pair).
+pair yields exactly 6 findings, the remediated pair 0, the auth-helper pair 0
+and the type-break pair 2 medium `entrypoint-type-changed`, and `ci.yml` smoke
+checks assert SARIF result counts (10 rules, 6 results on the vulnerable pair).
 If your rule changes those fixtures' outputs, update the asserted numbers in
 `scripts/build-site.py` **and** the CI smoke checks in `.github/workflows/ci.yml`
 deliberately — never silently.
@@ -113,8 +118,9 @@ cargo test -p guard
 
 ## Adding a New Output Format
 
-`guard scan` already ships `text`, `json` and `sarif`; `policy check`,
-`wasm inspect` and `wasm diff` ship `text` + `json`. To add another format:
+`guard scan` already ships `text`, `json` and `sarif`; `policy check` ships
+`text`, `json`, `sarif` and `markdown` (v3); `wasm inspect` and `wasm diff`
+ship `text` + `json`. To add another format:
 
 1. Add the format to the `--format` match in `main.rs` and to the
    `matches!(format.as_str(), ...)` guard — unknown formats must keep exiting
@@ -249,7 +255,7 @@ design — call this out in the PR and the changelog.
   jobs are the pattern.
 - Keep the honesty rules: never assert a CI run ID or release asset that does
   not exist yet; record pending verification in
-  `docs/verification/v2-policy-gate.md` (or the matching evidence doc) until
+  `docs/verification/v3-project-policy.md` (or the matching evidence doc) until
   the run exists.
 
 ---

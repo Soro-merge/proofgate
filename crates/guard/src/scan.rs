@@ -2,9 +2,13 @@
 //!
 //! Scope is deliberately honest: these checks read Rust *source*, not wasm.
 //! They catch breaking entry-point changes, removed authorisation, unprotected
-//! upgrade paths and storage/enum variant drift. They do not attempt to recover
-//! storage layouts from compiled wasm (the deployed-spec problem is separate).
+//! upgrade paths and storage/enum variant drift. v3 resolves authorisation
+//! through helper calls across the tree, excludes test-only code, checks
+//! upgrade reachability, and detects same-arity entry-point type changes.
+//! They do not attempt to recover storage layouts from compiled wasm (the
+//! deployed-spec problem is separate).
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -19,9 +23,15 @@ pub struct FnInfo {
     pub name: String,
     pub is_pub: bool,
     pub params: usize,
+    /// Normalised parameter types (whitespace removed, `self` receivers -> `self`).
+    pub param_types: Vec<String>,
+    /// Normalised return type (empty when there is no annotation or `-> ()`).
+    pub return_type: String,
     pub has_require_auth: bool,
     pub has_update_current_contract: bool,
     pub line: usize,
+    /// Function body (sanitised, comments and string bodies stripped).
+    pub body: String,
 }
 
 #[derive(Debug, Clone)]
@@ -41,7 +51,8 @@ pub struct SourceFile {
 }
 
 /// Strip comments and string bodies so brace counting and keyword searches do
-/// not fire inside comments or string literals.
+/// not fire inside comments or string literals. Newlines inside comments and
+/// strings are kept so reported line numbers stay exact.
 pub fn sanitise(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
@@ -60,6 +71,9 @@ pub fn sanitise(text: &str) -> String {
         } else if c == '/' && next == '*' {
             i += 2;
             while i + 1 < bytes.len() && !(bytes[i] as char == '*' && bytes[i + 1] as char == '/') {
+                if bytes[i] == b'\n' {
+                    out.push('\n');
+                }
                 i += 1;
             }
             i = (i + 2).min(bytes.len());
@@ -76,6 +90,9 @@ pub fn sanitise(text: &str) -> String {
                 if d == '"' {
                     i += 1;
                     break;
+                }
+                if bytes[i] == b'\n' {
+                    out.push('\n');
                 }
                 i += 1;
             }
@@ -146,6 +163,369 @@ fn line_of(text: &str, pos: usize) -> usize {
     text[..pos].matches('\n').count() + 1
 }
 
+/// If `hash` points at `#`, return the index of the attribute's opening `[`
+/// (allowing whitespace between `#` and `[`). Inner attributes `#![...]` are
+/// not returned.
+fn attr_bracket_index(bytes: &[u8], hash: usize) -> Option<usize> {
+    if bytes.get(hash) != Some(&b'#') {
+        return None;
+    }
+    let mut j = hash + 1;
+    while j < bytes.len() && (bytes[j] as char).is_whitespace() {
+        j += 1;
+    }
+    if bytes.get(j) == Some(&b'[') {
+        Some(j)
+    } else {
+        None
+    }
+}
+
+/// Match a test-only cfg attribute starting at `#` (`pos`). Returns the byte
+/// index just past the closing `]` for `#[cfg(test)]` or
+/// `#[cfg(all(test, ...))]` (whitespace-insensitive). `any(test, ...)` and
+/// `not(test)` are not test-only and return `None`.
+fn match_test_cfg_attribute(text: &str, pos: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let open = attr_bracket_index(bytes, pos)?;
+    let mut i = open + 1;
+    let mut depth = 1usize;
+    while i < bytes.len() && depth > 0 {
+        match bytes[i] {
+            b'[' => depth += 1,
+            b']' => depth -= 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    if depth != 0 {
+        return None;
+    }
+    let inner = &text[open + 1..i - 1];
+    let compact: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
+    let is_test = if compact == "cfg(test)" {
+        true
+    } else if compact.starts_with("cfg(all(") && compact.ends_with("))") {
+        let body = &compact["cfg(all(".len()..compact.len() - 2];
+        let mut items: Vec<String> = Vec::new();
+        let mut current = String::new();
+        let mut nested = 0usize;
+        for ch in body.chars() {
+            match ch {
+                '(' => {
+                    nested += 1;
+                    current.push(ch);
+                }
+                ')' => {
+                    nested = nested.saturating_sub(1);
+                    current.push(ch);
+                }
+                ',' if nested == 0 => items.push(std::mem::take(&mut current)),
+                _ => current.push(ch),
+            }
+        }
+        items.push(current);
+        items.iter().any(|item| item == "test")
+    } else {
+        false
+    };
+    if is_test {
+        Some(i)
+    } else {
+        None
+    }
+}
+
+fn starts_with_word(hay: &[u8], word: &[u8]) -> bool {
+    if hay.len() < word.len() || &hay[..word.len()] != word {
+        return false;
+    }
+    !matches!(hay.get(word.len()), Some(b) if b.is_ascii_alphanumeric() || *b == b'_')
+}
+
+/// Starting just after a test-only cfg attribute, skip following attributes
+/// and visibility/modifier keywords, then return the byte index just after the
+/// annotated item's end (`;` terminator or matching `}` of its block).
+fn find_item_end(bytes: &[u8], start: usize) -> usize {
+    let len = bytes.len();
+    let mut i = start;
+    loop {
+        while i < len && (bytes[i] as char).is_whitespace() {
+            i += 1;
+        }
+        if i < len && bytes[i] == b'#' {
+            if let Some(open) = attr_bracket_index(bytes, i) {
+                let mut depth = 0usize;
+                i = open;
+                while i < len {
+                    match bytes[i] {
+                        b'[' => depth += 1,
+                        b']' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                i += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                continue;
+            }
+        }
+        if starts_with_word(&bytes[i..], b"pub") {
+            i += 3;
+            while i < len && (bytes[i] as char).is_whitespace() {
+                i += 1;
+            }
+            if i < len && bytes[i] == b'(' {
+                let mut depth = 1usize;
+                i += 1;
+                while i < len && depth > 0 {
+                    match bytes[i] {
+                        b'(' => depth += 1,
+                        b')' => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        let mut modifier = None;
+        for kw in [
+            b"async".as_slice(),
+            b"unsafe".as_slice(),
+            b"const".as_slice(),
+            b"extern".as_slice(),
+            b"default".as_slice(),
+        ] {
+            if starts_with_word(&bytes[i..], kw) {
+                modifier = Some(kw.len());
+                break;
+            }
+        }
+        if let Some(l) = modifier {
+            i += l;
+            continue;
+        }
+        break;
+    }
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    while i < len {
+        match bytes[i] {
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b';' if paren == 0 && bracket == 0 => return i + 1,
+            b'{' if paren == 0 && bracket == 0 => {
+                let mut depth = 1usize;
+                i += 1;
+                while i < len && depth > 0 {
+                    match bytes[i] {
+                        b'{' => depth += 1,
+                        b'}' => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                return i;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    len
+}
+
+/// Replace test-only cfg-annotated items with spaces, preserving every newline
+/// so reported line numbers stay exact. Only `#[cfg(test)]` and
+/// `#[cfg(all(test, ...))]` are blanked; `#[cfg(any(test, ...))]` and
+/// `#[cfg(not(test))]` remain scanned.
+fn blank_out_cfg_items(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = bytes.to_vec();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'#' {
+            if let Some(attr_end) = match_test_cfg_attribute(text, i) {
+                let end = find_item_end(bytes, attr_end);
+                for b in &mut out[i..end] {
+                    if *b != b'\n' {
+                        *b = b' ';
+                    }
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+
+/// Index of the `)` matching the `(` at `open`, if balanced.
+fn matching_paren(text: &str, open: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut i = open;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' => depth += 1,
+            b')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Split a parameter list on top-level commas (ignoring commas inside
+/// `<...>`, `(...)`, `{...}` and `[...]`).
+fn split_params(param_list: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let (mut angle, mut paren, mut brace, mut bracket) = (0usize, 0usize, 0usize, 0usize);
+    for ch in param_list.chars() {
+        match ch {
+            '<' => {
+                angle += 1;
+                current.push(ch);
+            }
+            '>' => {
+                angle = angle.saturating_sub(1);
+                current.push(ch);
+            }
+            '(' => {
+                paren += 1;
+                current.push(ch);
+            }
+            ')' => {
+                paren = paren.saturating_sub(1);
+                current.push(ch);
+            }
+            '{' => {
+                brace += 1;
+                current.push(ch);
+            }
+            '}' => {
+                brace = brace.saturating_sub(1);
+                current.push(ch);
+            }
+            '[' => {
+                bracket += 1;
+                current.push(ch);
+            }
+            ']' => {
+                bracket = bracket.saturating_sub(1);
+                current.push(ch);
+            }
+            ',' if angle == 0 && paren == 0 && brace == 0 && bracket == 0 => {
+                parts.push(std::mem::take(&mut current));
+            }
+            _ => current.push(ch),
+        }
+    }
+    if !current.trim().is_empty() {
+        parts.push(current);
+    }
+    parts
+}
+
+/// Normalise one parameter: attributes stripped, `self` receivers normalised to
+/// `self`, everything else reduced to the type after the first `:` with all
+/// whitespace removed. Unnamed/pattern-less entries fall back to their trimmed
+/// whitespace-free text.
+fn normalise_param_type(param: &str) -> Option<String> {
+    let stripped = strip_attributes(param);
+    let trimmed = stripped.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some((_, ty)) = trimmed.split_once(':') {
+        return Some(ty.chars().filter(|c| !c.is_whitespace()).collect());
+    }
+    let no_ws: String = trimmed.chars().filter(|c| !c.is_whitespace()).collect();
+    if no_ws == "self"
+        || no_ws == "mutself"
+        || no_ws == "&self"
+        || no_ws == "&mutself"
+        || (no_ws.starts_with("&'") && no_ws.ends_with("self"))
+    {
+        Some("self".to_string())
+    } else {
+        Some(no_ws)
+    }
+}
+
+/// Parse normalised parameter types from the text between `(` and `)`.
+fn parse_param_types(param_list: &str) -> Vec<String> {
+    split_params(param_list)
+        .iter()
+        .filter_map(|p| normalise_param_type(p))
+        .collect()
+}
+
+/// Parse the normalised return type that follows the parameter list. Attributes
+/// and a `where` clause are ignored; `-> ()` and absent returns normalise to
+/// the empty string.
+fn parse_return_type(text: &str, close_paren: usize) -> String {
+    let bytes = text.as_bytes();
+    let tail_start = close_paren + 1;
+    let mut i = tail_start;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b'{' | b';' if paren == 0 && bracket == 0 => break,
+            _ => {}
+        }
+        i += 1;
+    }
+    let tail = &text[tail_start..i.min(text.len())];
+    let stripped = strip_attributes(tail);
+    // Cut at a top-level `where` keyword token.
+    let mut cut = stripped.len();
+    let sbytes = stripped.as_bytes();
+    let mut k = 0usize;
+    while k < sbytes.len() {
+        if sbytes[k].is_ascii_alphabetic() || sbytes[k] == b'_' {
+            let st = k;
+            while k < sbytes.len() && (sbytes[k].is_ascii_alphanumeric() || sbytes[k] == b'_') {
+                k += 1;
+            }
+            if &stripped[st..k] == "where" {
+                cut = st;
+                break;
+            }
+        } else {
+            k += 1;
+        }
+    }
+    let sig = stripped[..cut].trim();
+    let Some(rest) = sig.strip_prefix("->") else {
+        return String::new();
+    };
+    let normalised: String = rest.chars().filter(|c| !c.is_whitespace()).collect();
+    if normalised.is_empty() || normalised == "()" {
+        String::new()
+    } else {
+        normalised
+    }
+}
+
 pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
     let mut fns = Vec::new();
     let mut search = 0;
@@ -173,26 +553,30 @@ pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
             search = end + 1;
             continue;
         };
-        let params = text[pos..end]
-            .find('(')
-            .map(|p| {
-                let args = &text[pos + p + 1..];
-                let close = args.find(')').unwrap_or(args.len());
-                let inner = &args[..close];
-                if inner.trim().is_empty() {
-                    0
-                } else {
-                    inner.split(',').count()
+        let (param_types, return_type) = match text[pos..].find('(') {
+            Some(rel_open) => {
+                let open = pos + rel_open;
+                match matching_paren(text, open) {
+                    Some(close) => (
+                        parse_param_types(&text[open + 1..close]),
+                        parse_return_type(text, close),
+                    ),
+                    None => (Vec::new(), String::new()),
                 }
-            })
-            .unwrap_or(0);
+            }
+            None => (Vec::new(), String::new()),
+        };
+        let params = param_types.len();
         fns.push(FnInfo {
             name,
             is_pub,
             params,
+            param_types,
+            return_type,
             has_require_auth: body.contains("require_auth"),
             has_update_current_contract: body.contains("update_current_contract"),
             line: line_of(text, pos),
+            body,
         });
         search = end.max(pos + 3);
     }
@@ -360,6 +744,12 @@ pub fn extract_enums(text: &str) -> Result<Vec<EnumInfo>> {
     Ok(enums)
 }
 
+fn has_tests_dir_component(rel_path: &Path) -> bool {
+    rel_path
+        .components()
+        .any(|comp| matches!(comp, std::path::Component::Normal(c) if c == "tests"))
+}
+
 fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
     let mut files = Vec::new();
     let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
@@ -370,20 +760,24 @@ fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
         for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
             let path = entry?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if name.starts_with('.') || name == "target" {
+            if name.starts_with('.') || name == "target" || name == "tests" {
                 continue;
             }
+            let rel_path = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
             if path.is_dir() {
                 stack.push(path);
             } else if name.ends_with(".rs") {
+                if name == "tests.rs" || name == "test.rs" {
+                    continue;
+                }
+                if has_tests_dir_component(&rel_path) {
+                    continue;
+                }
                 let raw = fs::read_to_string(&path)
                     .with_context(|| format!("reading {}", path.display()))?;
                 let text = sanitise(&raw);
-                let rel = path
-                    .strip_prefix(root)
-                    .unwrap_or(&path)
-                    .to_string_lossy()
-                    .replace('\\', "/");
+                let text = blank_out_cfg_items(&text);
+                let rel = rel_path.to_string_lossy().replace('\\', "/");
                 let functions =
                     extract_functions(&text).with_context(|| format!("parsing {rel}"))?;
                 let enums = extract_enums(&text).with_context(|| format!("parsing {rel}"))?;
@@ -397,6 +791,72 @@ fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
     }
     files.sort_by(|a, b| a.rel.cmp(&b.rel));
     Ok(files)
+}
+
+/// Every identifier immediately followed (after optional whitespace) by `(`
+/// in a sanitised function body. `helper(`, `Self::helper(` and
+/// `auth::helper(` all yield `helper`. Nested calls inside argument lists are
+/// also found because scanning resumes within the call's parentheses.
+fn extract_called_ids(body: &str) -> Vec<String> {
+    let bytes = body.as_bytes();
+    let mut ids = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let ident = &body[start..i];
+            let mut j = i;
+            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'(' {
+                ids.push(ident.to_string());
+            }
+        } else {
+            i += 1;
+        }
+    }
+    ids
+}
+
+/// Least fixpoint: a function is auth-enforcing when its body directly
+/// contains `require_auth` (which includes `require_auth_for_args`) or calls a
+/// helper name for which *every* definition in the same tree is
+/// auth-enforcing. Cycles without a direct check never become auth-enforcing.
+fn compute_auth_enforcing(functions: &[&FnInfo]) -> Vec<bool> {
+    let n = functions.len();
+    let mut is_auth: Vec<bool> = functions.iter().map(|f| f.has_require_auth).collect();
+    let mut name_to_indices: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, f) in functions.iter().enumerate() {
+        name_to_indices.entry(f.name.clone()).or_default().push(i);
+    }
+    let called: Vec<Vec<String>> = functions
+        .iter()
+        .map(|f| extract_called_ids(&f.body))
+        .collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..n {
+            if is_auth[i] {
+                continue;
+            }
+            for name in &called[i] {
+                if let Some(indices) = name_to_indices.get(name) {
+                    if indices.iter().all(|&j| is_auth[j]) {
+                        is_auth[i] = true;
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    is_auth
 }
 
 fn finding(
@@ -446,30 +906,117 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
         *c
     };
 
-    for file in &cand {
-        for f in &file.functions {
-            if f.has_update_current_contract && !f.has_require_auth {
-                let n = next("upgrade-unprotected");
-                findings.push(finding(
-                    "upgrade-unprotected",
-                    n,
-                    Severity::High,
-                    &file.rel,
-                    f.line,
-                    Some(&f.name),
-                    format!(
-                        "`{}` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract",
-                        f.name
-                    ),
-                ));
+    // Flatten the candidate tree so auth resolution and reachability work
+    // across files/modules (name-based; duplicates are handled conservatively).
+    let mut cand_flat: Vec<(&str, &FnInfo)> = Vec::new();
+    let mut cand_prefix: Vec<usize> = Vec::with_capacity(cand.len());
+    for sf in &cand {
+        cand_prefix.push(cand_flat.len());
+        for f in &sf.functions {
+            cand_flat.push((sf.rel.as_str(), f));
+        }
+    }
+    let cand_refs: Vec<&FnInfo> = cand_flat.iter().map(|(_, f)| *f).collect();
+    let cand_auth = compute_auth_enforcing(&cand_refs);
+
+    // --- upgrade-unprotected: protected when auth-enforcing directly or via a
+    // helper, or when every path from a public entry point passes through an
+    // auth-enforcing function; unreferenced private swap helpers stay flagged.
+    {
+        let n = cand_flat.len();
+        let mut name_to_indices: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (i, (_, f)) in cand_flat.iter().enumerate() {
+            name_to_indices.entry(f.name.as_str()).or_default().push(i);
+        }
+        let mut rev: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut incoming: Vec<usize> = vec![0; n];
+        for (i, (_, f)) in cand_flat.iter().enumerate() {
+            let mut targets: Vec<usize> = Vec::new();
+            for name in extract_called_ids(&f.body) {
+                if let Some(indices) = name_to_indices.get(name.as_str()) {
+                    for &j in indices {
+                        if !targets.contains(&j) {
+                            targets.push(j);
+                        }
+                    }
+                }
             }
+            for &j in &targets {
+                rev[j].push(i);
+                if j != i {
+                    incoming[j] += 1;
+                }
+            }
+        }
+        for s in 0..n {
+            let (file, f) = cand_flat[s];
+            if !f.has_update_current_contract || cand_auth[s] {
+                continue;
+            }
+            // Public entry points reachable to `s` over paths on which every
+            // function (start and swap caller included) is non-auth-enforcing.
+            let mut visited = vec![false; n];
+            let mut stack: Vec<usize> = vec![s];
+            let mut entries: Vec<usize> = Vec::new();
+            visited[s] = true;
+            while let Some(cur) = stack.pop() {
+                let (_, cf) = cand_flat[cur];
+                if cf.is_pub && cf.name != "__constructor" {
+                    entries.push(cur);
+                }
+                for &prev in &rev[cur] {
+                    if !visited[prev] && !cand_auth[prev] {
+                        visited[prev] = true;
+                        stack.push(prev);
+                    }
+                }
+            }
+            entries.sort_unstable();
+            entries.dedup();
+            let self_entry = f.is_pub && f.name != "__constructor";
+            let message = if self_entry || entries.contains(&s) {
+                format!(
+                    "`{}` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract",
+                    f.name
+                )
+            } else if let Some(&entry) = entries.first() {
+                format!(
+                    "`{}` swaps the contract wasm without any `require_auth` on the call path from public entry point `{}`; anyone could upgrade this contract",
+                    f.name, cand_flat[entry].1.name
+                )
+            } else if incoming[s] == 0 {
+                format!(
+                    "`{}` swaps the contract wasm without any `require_auth` in its body and is never called by any other function; anyone could upgrade this contract",
+                    f.name
+                )
+            } else {
+                continue;
+            };
+            let n_id = next("upgrade-unprotected");
+            findings.push(finding(
+                "upgrade-unprotected",
+                n_id,
+                Severity::High,
+                file,
+                f.line,
+                Some(&f.name),
+                message,
+            ));
         }
     }
 
-    if let Some(base) = base {
-        for bf in &base {
-            let cf = cand.iter().find(|c| c.rel == bf.rel);
-            let Some(cf) = cf else {
+    if let Some(base) = &base {
+        let mut base_flat: Vec<&FnInfo> = Vec::new();
+        let mut base_prefix: Vec<usize> = Vec::with_capacity(base.len());
+        for sf in base {
+            base_prefix.push(base_flat.len());
+            for f in &sf.functions {
+                base_flat.push(f);
+            }
+        }
+        let base_auth = compute_auth_enforcing(&base_flat);
+        for (bi, bf) in base.iter().enumerate() {
+            let Some((ci, cf)) = cand.iter().enumerate().find(|(_, c)| c.rel == bf.rel) else {
                 for f in bf
                     .functions
                     .iter()
@@ -488,12 +1035,17 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                 }
                 continue;
             };
-            for f in bf
-                .functions
-                .iter()
-                .filter(|f| f.is_pub && f.name != "__constructor")
-            {
-                match cf.functions.iter().find(|g| g.name == f.name) {
+            for (fi, f) in bf.functions.iter().enumerate() {
+                if !f.is_pub || f.name == "__constructor" {
+                    continue;
+                }
+                let b_auth = base_auth[base_prefix[bi] + fi];
+                match cf
+                    .functions
+                    .iter()
+                    .enumerate()
+                    .find(|(_, g)| g.name == f.name)
+                {
                     None => {
                         let n = next("entrypoint-removed");
                         findings.push(finding(
@@ -509,8 +1061,9 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                             ),
                         ));
                     }
-                    Some(g) => {
-                        if f.has_require_auth && !g.has_require_auth {
+                    Some((gi, g)) => {
+                        let c_auth = cand_auth[cand_prefix[ci] + gi];
+                        if b_auth && !c_auth {
                             let n = next("auth-removed");
                             findings.push(finding(
                                 "auth-removed",
@@ -522,7 +1075,7 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                                 format!("`{}` required authorisation in the baseline and no longer does", g.name),
                             ));
                         }
-                        if !f.has_require_auth && g.has_require_auth {
+                        if !b_auth && c_auth {
                             let n = next("auth-added");
                             findings.push(finding(
                                 "auth-added",
@@ -563,6 +1116,48 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                                 Some(&g.name),
                                 format!("`{}` takes {} parameters in the baseline and {} in the candidate", g.name, f.params, g.params),
                             ));
+                        } else if g.is_pub {
+                            let param_changed = f.param_types != g.param_types;
+                            let return_changed = f.return_type != g.return_type;
+                            if param_changed || return_changed {
+                                let n = next("entrypoint-type-changed");
+                                let old_params = format!("({})", f.param_types.join(", "));
+                                let new_params = format!("({})", g.param_types.join(", "));
+                                let old_ret = if f.return_type.is_empty() {
+                                    "()".to_string()
+                                } else {
+                                    f.return_type.clone()
+                                };
+                                let new_ret = if g.return_type.is_empty() {
+                                    "()".to_string()
+                                } else {
+                                    g.return_type.clone()
+                                };
+                                let message = match (param_changed, return_changed) {
+                                    (true, true) => format!(
+                                        "`{}` parameter types changed from `{}` to `{}` and return type changed from `{}` to `{}`",
+                                        g.name, old_params, new_params, old_ret, new_ret
+                                    ),
+                                    (true, false) => format!(
+                                        "`{}` parameter types changed from `{}` to `{}`",
+                                        g.name, old_params, new_params
+                                    ),
+                                    (false, true) => format!(
+                                        "`{}` return type changed from `{}` to `{}`",
+                                        g.name, old_ret, new_ret
+                                    ),
+                                    (false, false) => unreachable!(),
+                                };
+                                findings.push(finding(
+                                    "entrypoint-type-changed",
+                                    n,
+                                    Severity::Medium,
+                                    &cf.rel,
+                                    g.line,
+                                    Some(&g.name),
+                                    message,
+                                ));
+                            }
                         }
                     }
                 }
@@ -1061,5 +1656,387 @@ enum DataKey { Admin, Registry, Delay }
             "impl C { pub fn balance(env: Env) -> i128 { let _ = env; 0 } fn helper() {} }",
         );
         assert!(r.findings.is_empty());
+    }
+
+    fn scan_single(files: &[(&str, &str)]) -> Report {
+        let dir = tempfile::tempdir().unwrap();
+        for (rel, content) in files {
+            let path = dir.path().join(rel);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            std::fs::write(path, content).unwrap();
+        }
+        scan(None, dir.path()).unwrap()
+    }
+
+    fn pair_scan_files(base_files: &[(&str, &str)], cand_files: &[(&str, &str)]) -> Report {
+        let base = tempfile::tempdir().unwrap();
+        let cand = tempfile::tempdir().unwrap();
+        for (root, files) in [(&base, base_files), (&cand, cand_files)] {
+            for (rel, content) in files {
+                let path = root.path().join(rel);
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).unwrap();
+                }
+                std::fs::write(path, content).unwrap();
+            }
+        }
+        scan(Some(base.path()), cand.path()).unwrap()
+    }
+
+    #[test]
+    fn entrypoint_type_changed_flags_param_and_return_type_changes() {
+        let r = pair_scan(
+            "impl C { pub fn pay(env: Env, to: Address, amount: i128) { to.require_auth(); } pub fn tally(env: Env, step: u32) -> i128 { 0 } }",
+            "impl C { pub fn pay(env: Env, to: Address, amount: u64) { to.require_auth(); } pub fn tally(env: Env, step: u32) -> u64 { 0 } }",
+        );
+        assert_eq!(r.findings.len(), 2, "{:?}", r.findings);
+        assert_eq!(r.findings[0].id, "entrypoint-type-changed-1");
+        assert_eq!(r.findings[0].rule, "entrypoint-type-changed");
+        assert!(matches!(r.findings[0].severity, Severity::Medium));
+        assert_eq!(r.findings[0].function.as_deref(), Some("pay"));
+        assert_eq!(r.findings[0].line, 1);
+        assert!(r.findings[0].message.contains("(Env, Address, i128)"));
+        assert!(r.findings[0].message.contains("(Env, Address, u64)"));
+        assert_eq!(r.findings[1].id, "entrypoint-type-changed-2");
+        assert_eq!(r.findings[1].function.as_deref(), Some("tally"));
+        assert!(r.findings[1].message.contains("from `i128` to `u64`"));
+        assert_eq!(r.verdict, "pass");
+        assert_eq!(r.summary.high, 0);
+        assert_eq!(r.summary.medium, 2);
+    }
+
+    #[test]
+    fn entrypoint_type_changed_respects_arity_visibility_and_whitespace() {
+        // whitespace/formatting differences are ignored
+        let r = pair_scan(
+            "impl C { pub fn pay(env: Env, to: Address, amount: i128) -> i128 { 0 } }",
+            "impl C {\n    pub fn pay(\n        env: Env,\n        to: Address,\n        amount: i128\n    ) -> i128 {\n        0\n    }\n}",
+        );
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+
+        // parameter count changes stay entrypoint-signature-changed (not type-changed)
+        let r = pair_scan(
+            "impl C { pub fn pay(env: Env, to: Address, amount: i128) { } }",
+            "impl C { pub fn pay(env: Env, to: Address) { } }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "entrypoint-signature-changed");
+
+        // public -> private reports visibility only; types are not compared
+        let r = pair_scan(
+            "impl C { pub fn pay(env: Env, amount: i128) { } }",
+            "impl C { fn pay(env: Env, amount: u64) { } }",
+        );
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].rule, "entrypoint-visibility-changed");
+
+        // private -> private is never compared
+        let r = pair_scan(
+            "impl C { fn internal(env: Env, amount: i128) { } }",
+            "impl C { fn internal(env: Env, amount: u64) { } }",
+        );
+        assert!(r.findings.is_empty());
+
+        // parameter and return type changing together -> one finding naming both
+        let r = pair_scan(
+            "impl C { pub fn both(env: Env, x: u32) -> u32 { 0 } }",
+            "impl C { pub fn both(env: Env, x: u64) -> u64 { 0 } }",
+        );
+        assert_eq!(r.findings.len(), 1);
+        assert_eq!(r.findings[0].rule, "entrypoint-type-changed");
+        assert!(r.findings[0].message.contains("parameter types changed"));
+        assert!(r.findings[0].message.contains("return type changed"));
+
+        // `self` receivers, where clauses and attributes normalise away
+        let r = pair_scan(
+            "impl C { #[allow(dead_code)] pub fn get(&self, env: Env) -> u32 where u32: Copy { 0 } }",
+            "impl C { pub fn get(& self, env: Env) -> u32 { 0 } }",
+        );
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+
+        // absent return vs `-> ()` is the same type
+        let r = pair_scan(
+            "impl C { pub fn run(env: Env) { } }",
+            "impl C { pub fn run(env: Env) -> () { } }",
+        );
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+
+        // deterministic digests
+        let a = pair_scan(
+            "impl C { pub fn f(x: u32) {} }",
+            "impl C { pub fn f(x: u64) {} }",
+        );
+        let b = pair_scan(
+            "impl C { pub fn f(x: u32) {} }",
+            "impl C { pub fn f(x: u64) {} }",
+        );
+        assert_eq!(a.report_digest, b.report_digest);
+    }
+
+    #[test]
+    fn auth_resolution_through_helpers_and_cfg_test_canaries() {
+        let base = [(
+            "src/lib.rs",
+            r#"impl Vault {
+    pub fn upgrade(env: Env, admin: Address, hash: BytesN<32>) {
+        admin.require_auth();
+        env.deployer().update_current_contract(hash);
+    }
+    pub fn set_fee(env: Env, admin: Address, fee: i128) {
+        admin.require_auth();
+    }
+}
+enum DataKey { Admin, Registry, Delay }"#,
+        )];
+        let cand = [
+            (
+                "src/lib.rs",
+                r#"impl Vault {
+    pub fn upgrade(env: Env, admin: Address, hash: BytesN<32>) {
+        auth::require_admin(&env, &admin);
+        env.deployer().update_current_contract(hash);
+    }
+    pub fn set_fee(env: Env, admin: Address, fee: i128) {
+        auth::require_admin(&env, &admin);
+    }
+}
+#[cfg(test)]
+mod tests {
+    pub fn upgrade_no_auth(env: Env, admin: Address, hash: BytesN<32>) {
+        env.deployer().update_current_contract(hash);
+    }
+    enum DataKey { Delay, Admin, Registry }
+}"#,
+            ),
+            (
+                "src/auth.rs",
+                r#"pub mod require_admin {
+    pub fn require_admin(env: Env, admin: &Address) {
+        admin.require_auth();
+    }
+}"#,
+            ),
+        ];
+        let r = pair_scan_files(&base, &cand);
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+        assert_eq!(r.verdict, "pass");
+        assert_eq!(r.summary.files_scanned, 2);
+
+        // Ambiguous helper name: one definition lacks auth, so callers are not
+        // auth-enforcing -> baseline direct auth to helper becomes auth-removed.
+        let r = pair_scan_files(
+            &[(
+                "src/lib.rs",
+                "impl C { pub fn pause(env: Env) { admin.require_auth(); } }",
+            )],
+            &[
+                (
+                    "src/lib.rs",
+                    "impl C { pub fn pause(env: Env) { helper(&env); } }",
+                ),
+                ("src/a.rs", "fn helper(env: &Env) { admin.require_auth(); }"),
+                ("src/b.rs", "fn helper(env: &Env) { let _ = env; }"),
+            ],
+        );
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].rule, "auth-removed");
+
+        // `Self::helper` resolving to an auth-enforcing helper is auth-added.
+        let r = pair_scan_files(
+            &[(
+                "src/lib.rs",
+                "impl C { pub fn pause(env: Env) { let _ = env; } }",
+            )],
+            &[
+                (
+                    "src/lib.rs",
+                    "impl C { pub fn pause(env: Env) { Self::helper(&env); } }",
+                ),
+                (
+                    "src/auth.rs",
+                    "fn helper(env: &Env) { admin.require_auth(); }",
+                ),
+            ],
+        );
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].rule, "auth-added");
+
+        // An auth-less call cycle never becomes auth-enforcing.
+        let r = pair_scan_files(
+            &[("src/lib.rs", "impl C { pub fn pause(env: Env) { admin.require_auth(); } }")],
+            &[("src/lib.rs", "impl C { pub fn pause(env: Env) { a(&env); } fn a(env: &Env) { b(env); } fn b(env: &Env) { a(env); } }")],
+        );
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].rule, "auth-removed");
+    }
+
+    #[test]
+    fn reachability_decides_upgrade_unprotected_and_keeps_unreferenced_flagged() {
+        // Direct public upgrade without auth keeps the existing message.
+        let r = scan_single(&[(
+            "src/lib.rs",
+            "impl C {\n    pub fn upgrade(env: Env, hash: BytesN<32>) {\n        env.deployer().update_current_contract(hash);\n    }\n}",
+        )]);
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].rule, "upgrade-unprotected");
+        assert_eq!(r.findings[0].function.as_deref(), Some("upgrade"));
+        assert_eq!(r.findings[0].line, 2);
+        assert!(r.findings[0]
+            .message
+            .contains("without any `require_auth` in its body"));
+        assert!(!r.findings[0].message.contains("public entry point"));
+
+        // Private swap helper called by a public non-auth entry point: flagged
+        // at the swap helper, and the message names the public entry point.
+        let r = scan_single(&[(
+            "src/lib.rs",
+            r#"impl C {
+    pub fn upgrade(env: Env, hash: BytesN<32>) { do_swap(&env, hash); }
+    fn do_swap(env: &Env, hash: BytesN<32>) { env.deployer().update_current_contract(hash); }
+}"#,
+        )]);
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].rule, "upgrade-unprotected");
+        assert_eq!(r.findings[0].function.as_deref(), Some("do_swap"));
+        assert_eq!(r.findings[0].line, 3);
+        assert!(r.findings[0]
+            .message
+            .contains("public entry point `upgrade`"));
+
+        // The same path gated by an auth-enforcing helper is protected.
+        let r = scan_single(&[(
+            "src/lib.rs",
+            r#"impl C {
+    pub fn upgrade(env: Env, admin: Address, hash: BytesN<32>) { guard(&env, &admin); do_swap(&env, hash); }
+    fn guard(env: &Env, admin: &Address) { admin.require_auth(); }
+    fn do_swap(env: &Env, hash: BytesN<32>) { env.deployer().update_current_contract(hash); }
+}"#,
+        )]);
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+
+        // A non-auth swap helper whose only callers are auth-enforcing is protected.
+        let r = scan_single(&[(
+            "src/lib.rs",
+            r#"impl C {
+    pub fn upgrade(env: Env, admin: Address, hash: BytesN<32>) { checked_swap(&env, &admin, hash); }
+    fn checked_swap(env: &Env, admin: &Address, hash: BytesN<32>) { admin.require_auth(); do_swap(env, hash); }
+    fn do_swap(env: &Env, hash: BytesN<32>) { env.deployer().update_current_contract(hash); }
+}"#,
+        )]);
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+
+        // Unreferenced private swap helper stays flagged conservatively.
+        let r = scan_single(&[(
+            "src/lib.rs",
+            r#"impl C {
+    pub fn other(env: Env) { let _ = env; }
+    fn orphan_swap(env: &Env, hash: BytesN<32>) { env.deployer().update_current_contract(hash); }
+}"#,
+        )]);
+        assert_eq!(r.findings.len(), 1, "{:?}", r.findings);
+        assert_eq!(r.findings[0].function.as_deref(), Some("orphan_swap"));
+        assert!(r.findings[0]
+            .message
+            .contains("never called by any other function"));
+    }
+
+    #[test]
+    fn cfg_test_items_and_test_files_are_excluded_with_lines_preserved() {
+        let src = sanitise(
+            r#"#[cfg(test)]
+mod tests {
+    pub fn upgrade(env: Env, hash: BytesN<32>) {
+        env.deployer().update_current_contract(hash);
+    }
+    enum DataKey { Delay, Admin }
+}
+impl C {
+    pub fn real_swap(env: Env, hash: BytesN<32>) {
+        env.deployer().update_current_contract(hash);
+    }
+}
+"#,
+        );
+        let blanked = blank_out_cfg_items(&src);
+        let fns = extract_functions(&blanked).unwrap();
+        let names: Vec<_> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["real_swap"]);
+        assert_eq!(fns[0].line, 9, "line numbers must be preserved");
+        assert!(extract_enums(&blanked).unwrap().is_empty());
+
+        // Whitespace-insensitive cfg(test), all(test, ...), and following
+        // attributes/visibility are skipped; any(test, ...) and not(test) stay.
+        let src = sanitise(
+            r#"#[ cfg ( test ) ]
+#[allow(dead_code)]
+pub fn hidden_a() { admin.require_auth(); }
+#[cfg(all(test, feature = "x"))]
+pub(crate) fn hidden_b() { admin.require_auth(); }
+#[cfg(all(feature = "x", test))]
+pub fn hidden_c() { admin.require_auth(); }
+#[cfg(any(test, feature = "x"))]
+pub fn kept_any() { admin.require_auth(); }
+#[cfg(not(test))]
+pub fn kept_not() { admin.require_auth(); }
+"#,
+        );
+        let fns = extract_functions(&blank_out_cfg_items(&src)).unwrap();
+        let names: Vec<_> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["kept_any", "kept_not"]);
+
+        // Test-only directory/file conventions and files_scanned count.
+        let r = scan_single(&[
+            (
+                "src/lib.rs",
+                "impl C { pub fn safe(env: Env) { let _ = env; } }",
+            ),
+            (
+                "src/tests/helper.rs",
+                "pub fn swap(env: Env) { env.deployer().update_current_contract(env); }",
+            ),
+            (
+                "src/tests.rs",
+                "pub fn swap2(env: Env) { env.deployer().update_current_contract(env); }",
+            ),
+            (
+                "src/test.rs",
+                "pub fn swap3(env: Env) { env.deployer().update_current_contract(env); }",
+            ),
+            (
+                "nested/tests/deep/more.rs",
+                "pub fn swap4(env: Env) { env.deployer().update_current_contract(env); }",
+            ),
+        ]);
+        assert!(r.findings.is_empty(), "{:?}", r.findings);
+        assert_eq!(r.summary.files_scanned, 1);
+    }
+
+    #[test]
+    fn cfg_test_inside_comments_or_strings_does_not_blank_code() {
+        let src = sanitise(
+            r##"// #[cfg(test)] pub fn fake() { admin.require_auth(); }
+let s = "#[cfg(test)] pub fn fake2() { admin.require_auth(); }";
+pub fn real() { admin.require_auth(); }
+"##,
+        );
+        let fns = extract_functions(&blank_out_cfg_items(&src)).unwrap();
+        let names: Vec<_> = fns.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, ["real"]);
+        assert_eq!(fns[0].line, 3);
+    }
+
+    #[test]
+    fn extract_called_ids_finds_paths_and_nested_calls() {
+        let body =
+            "auth::require_admin(&env, &admin); Self::helper(inner(x)); foo.bar(); let _ = if (x) { 1 } else { 2 };";
+        let ids = extract_called_ids(body);
+        assert!(ids.contains(&"require_admin".to_string()));
+        assert!(ids.contains(&"helper".to_string()));
+        assert!(ids.contains(&"inner".to_string()));
+        assert!(ids.contains(&"bar".to_string()));
+        assert!(!ids.contains(&"auth".to_string()));
+        assert!(!ids.contains(&"Self".to_string()));
     }
 }

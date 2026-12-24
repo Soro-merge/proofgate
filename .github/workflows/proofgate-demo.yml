@@ -168,8 +168,9 @@ jobs:
         with:
           path: fixtures/remediated/baseline
           candidate-path: fixtures/remediated/candidate
+          config: examples/policy/strict.json
           artifact-name: proofgate-composite-release-binary
-      - name: Assert downloaded binary ran and passed (v2 outputs present)
+      - name: Assert downloaded binary ran and passed (v3 outputs present)
         run: |
           test "${{ steps.gate.outputs.verdict }}" = "pass"
           test "${{ steps.gate.outputs.exit-code }}" = "0"
@@ -177,9 +178,26 @@ jobs:
           test "$(jq -r .verdict report.json)" = "pass"
           test -s report.sarif
           test "$(jq -r .version report.sarif)" = "2.1.0"
-          test "$(jq -r '.runs[0].tool.driver.version' report.sarif)" = "2.0.0"
+          test "$(jq -r '.runs[0].tool.driver.version' report.sarif)" = "3.0.0"
+          test "$(jq '.runs[0].tool.driver.rules | length' report.sarif)" -eq 10
           test "$(jq '.runs[0].results | length' report.sarif)" -eq 0
-          echo "Composite action downloaded a verified Linux release binary (v2.0.0) and passed"
+          test "${{ steps.gate.outputs.policy-verdict }}" = "pass"
+          test "${{ steps.gate.outputs.policy-exit-code }}" = "0"
+          test -n "${{ steps.gate.outputs.policy-digest }}"
+          test "${{ steps.gate.outputs.policy-sarif-path }}" = "policy-report.sarif"
+          test "${{ steps.gate.outputs.policy-summary-path }}" = "policy-summary.md"
+          test -s policy-report.json
+          test "$(jq -r .verdict policy-report.json)" = "pass"
+          test "$(jq '.scan.findings | length' policy-report.json)" -eq 0
+          test -s policy-report.sarif
+          test "$(jq -r .version policy-report.sarif)" = "2.1.0"
+          test "$(jq -r '.runs[0].tool.driver.version' policy-report.sarif)" = "3.0.0"
+          test "$(jq '.runs[0].tool.driver.rules | length' policy-report.sarif)" -eq 20
+          test "$(jq '.runs[0].results | length' policy-report.sarif)" -eq 0
+          test "$(jq -r '.runs[0].properties.policy_verdict' policy-report.sarif)" = "pass"
+          test -s policy-summary.md
+          grep -q '^# Proofgate policy check: PASS$' policy-summary.md
+          echo "Composite action downloaded a verified Linux release binary (v3.0.0) and passed"
         shell: bash
 
   composite-action-policy-pass:
@@ -209,6 +227,8 @@ jobs:
           test "${{ steps.gate.outputs.policy-exit-code }}" = "0"
           test -n "${{ steps.gate.outputs.policy-digest }}"
           test "${{ steps.gate.outputs.policy-report-path }}" = "policy-report.json"
+          test "${{ steps.gate.outputs.policy-sarif-path }}" = "policy-report.sarif"
+          test "${{ steps.gate.outputs.policy-summary-path }}" = "policy-summary.md"
           test "${{ steps.gate.outputs.sarif-path }}" = "report.sarif"
           test -s policy-report.json
           test -s report.json
@@ -219,8 +239,18 @@ jobs:
           test "$(jq -r .policy_digest policy-report.json)" = "${{ steps.gate.outputs.policy-digest }}"
           test -s report.sarif
           test "$(jq -r .version report.sarif)" = "2.1.0"
+          test "$(jq '.runs[0].tool.driver.rules | length' report.sarif)" -eq 10
           test "$(jq '.runs[0].results | length' report.sarif)" -eq 0
-          test "$(jq -r '.runs[0].tool.driver.version' report.sarif)" = "2.0.0"
+          test "$(jq -r '.runs[0].tool.driver.version' report.sarif)" = "3.0.0"
+          test -s policy-report.sarif
+          test "$(jq -r .version policy-report.sarif)" = "2.1.0"
+          test "$(jq -r '.runs[0].automationDetails.id' policy-report.sarif)" = "guard-policy/"
+          test "$(jq -r '.runs[0].tool.driver.version' policy-report.sarif)" = "3.0.0"
+          test "$(jq '.runs[0].tool.driver.rules | length' policy-report.sarif)" -eq 20
+          test "$(jq '.runs[0].results | length' policy-report.sarif)" -eq 0
+          test "$(jq -r '.runs[0].properties.policy_verdict' policy-report.sarif)" = "pass"
+          test -s policy-summary.md
+          grep -q '^# Proofgate policy check: PASS$' policy-summary.md
           echo "Composite action policy gate passed and exposed consistent SARIF/policy outputs"
         shell: bash
 
@@ -252,8 +282,12 @@ jobs:
           test "${{ steps.gate.outputs.exit-code }}" = "0"
           test "${{ steps.gate.outputs.policy-verdict }}" = "fail"
           test "${{ steps.gate.outputs.policy-exit-code }}" = "1"
+          test "${{ steps.gate.outputs.policy-sarif-path }}" = "policy-report.sarif"
+          test "${{ steps.gate.outputs.policy-summary-path }}" = "policy-summary.md"
           test -s report.json
           test -s policy-report.json
+          test -s policy-report.sarif
+          test -s policy-summary.md
           test "$(jq -r .verdict policy-report.json)" = "fail"
           test "$(jq '.scan.findings | length' policy-report.json)" -eq 0
           test "$(jq -r .wasm.verdict policy-report.json)" = "fail"
@@ -261,6 +295,14 @@ jobs:
           test "$(jq '.failures | length' policy-report.json)" -ge 1
           test -s report.sarif
           test "$(jq -r .version report.sarif)" = "2.1.0"
+          test "$(jq -r '.runs[0].tool.driver.version' report.sarif)" = "3.0.0"
           test "$(jq '.runs[0].results | length' report.sarif)" -eq 0
+          test "$(jq -r .version policy-report.sarif)" = "2.1.0"
+          test "$(jq -r '.runs[0].automationDetails.id' policy-report.sarif)" = "guard-policy/"
+          test "$(jq '.runs[0].tool.driver.rules | length' policy-report.sarif)" -eq 20
+          test "$(jq '.runs[0].results | length' policy-report.sarif)" -eq 7
+          test "$(jq '[.runs[0].results[] | select(.ruleIndex >= 10 and .properties.policy == "wasm")] | length' policy-report.sarif)" -eq 7
+          test "$(jq -r '.runs[0].properties.policy_verdict' policy-report.sarif)" = "fail"
+          grep -q '^# Proofgate policy check: FAIL$' policy-summary.md
           echo "Composite action blocked the failing policy gate on a passing scan and exposed its failure outputs"
         shell: bash

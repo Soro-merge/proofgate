@@ -27,8 +27,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_FILES = ("index.html", "style.css", "app.js")
-DASHBOARD_SCHEMA = "proofgate-dashboard/2"
-TODAY = "2026-12-22"
+DASHBOARD_SCHEMA = "proofgate-dashboard/3"
+TODAY = "2026-12-23"
 RULE_IDS = (
     "upgrade-unprotected",
     "auth-removed",
@@ -39,6 +39,25 @@ RULE_IDS = (
     "entrypoint-visibility-changed",
     "entrypoint-signature-changed",
     "enum-variant-drift",
+    "entrypoint-type-changed",
+)
+WASM_RULE_IDS = (
+    "wasm-entrypoint-removed",
+    "wasm-entrypoint-signature-changed",
+    "wasm-entrypoint-added",
+    "wasm-type-removed",
+    "wasm-type-changed",
+    "wasm-type-extended",
+    "wasm-type-added",
+    "wasm-event-removed",
+    "wasm-event-changed",
+    "wasm-event-added",
+)
+SCHEMA_FILES = (
+    "policy-report.schema.json",
+    "policy.schema.json",
+    "receipt.schema.json",
+    "report.schema.json",
 )
 
 BASELINE_REMEDIATED = "fixtures/remediated/baseline"
@@ -114,6 +133,103 @@ def load_json(path: Path) -> dict:
         fail(f"cannot read JSON artifact {path}: {exc}")
 
 
+def validate_policy_sarif(bundle_id: str, sarif: dict, report: dict, tool_version: str) -> None:
+    if sarif.get("version") != "2.1.0":
+        fail(f"{bundle_id}: expected policy SARIF version 2.1.0, got {sarif.get('version')!r}")
+    runs = sarif.get("runs")
+    if not isinstance(runs, list) or len(runs) != 1:
+        fail(f"{bundle_id}: expected exactly one policy SARIF run")
+    run = runs[0]
+    driver = (run.get("tool") or {}).get("driver") or {}
+    if driver.get("version") != tool_version:
+        fail(
+            f"{bundle_id}: expected policy SARIF driver version {tool_version}, "
+            f"got {driver.get('version')!r}"
+        )
+    rules = driver.get("rules") or []
+    if len(rules) != 20:
+        fail(f"{bundle_id}: expected 20 policy SARIF rules, got {len(rules)}")
+    if [rule.get("id") for rule in rules[:10]] != list(RULE_IDS):
+        fail(f"{bundle_id}: policy SARIF scan rule catalogue mismatch")
+    if [rule.get("id") for rule in rules[10:]] != list(WASM_RULE_IDS):
+        fail(f"{bundle_id}: policy SARIF wasm rule catalogue mismatch")
+    if (run.get("automationDetails") or {}).get("id") != "guard-policy/":
+        fail(f"{bundle_id}: policy SARIF automationDetails.id is not guard-policy/")
+    scan = report.get("scan") or {}
+    findings = scan.get("findings", [])
+    waived = scan.get("waived", [])
+    ignored = scan.get("ignored", [])
+    wasm = report.get("wasm")
+    wasm_changes = wasm.get("changes", []) if isinstance(wasm, dict) else []
+    results = run.get("results") or []
+    expected_results = len(findings) + len(waived) + len(wasm_changes)
+    if len(results) != expected_results:
+        fail(
+            f"{bundle_id}: policy SARIF results ({len(results)}) != "
+            f"effective ({len(findings)}) + waived ({len(waived)}) + wasm ({len(wasm_changes)})"
+        )
+    props = run.get("properties") or {}
+    expected_props = {
+        "schema_version": "proofgate-policy-sarif/1",
+        "policy_schema_version": report.get("policy_schema_version"),
+        "policy_verdict": report.get("verdict"),
+        "policy_digest": report.get("policy_digest"),
+        "fail_on": report.get("fail_on"),
+        "wasm_fail_on": report.get("wasm_fail_on"),
+        "evaluated_on": TODAY,
+        "effective_count": len(findings),
+        "waived_count": len(waived),
+        "ignored_count": len(ignored),
+        "wasm_change_count": len(wasm_changes),
+    }
+    for key, expected in expected_props.items():
+        if props.get(key) != expected:
+            fail(
+                f"{bundle_id}: policy SARIF run properties {key} expected {expected!r}, "
+                f"got {props.get(key)!r}"
+            )
+    suppressed = [result for result in results if "suppressions" in result]
+    if len(suppressed) != len(waived):
+        fail(f"{bundle_id}: policy SARIF suppressions ({len(suppressed)}) != waived ({len(waived)})")
+    waived_by_id = {(item.get("finding") or {}).get("id"): item for item in waived}
+    for result in suppressed:
+        rprops = result.get("properties") or {}
+        finding_id = rprops.get("findingId")
+        waiver = waived_by_id.get(finding_id)
+        if waiver is None:
+            fail(f"{bundle_id}: policy SARIF suppressed result has unknown findingId {finding_id!r}")
+        suppression = result["suppressions"][0]
+        if suppression.get("kind") != "external" or suppression.get("status") != "accepted":
+            fail(f"{bundle_id}: policy SARIF suppression kind/status mismatch for {finding_id}")
+        if suppression.get("justification") != waiver.get("reason"):
+            fail(f"{bundle_id}: policy SARIF suppression justification mismatch for {finding_id}")
+        if rprops.get("policy") != "waived" or rprops.get("waiverIndex") != waiver.get("waiver_index"):
+            fail(f"{bundle_id}: policy SARIF waived result properties mismatch for {finding_id}")
+    for result in results:
+        rprops = result.get("properties") or {}
+        rule_index = result.get("ruleIndex")
+        if rprops.get("policy") == "wasm":
+            if result.get("ruleId") not in WASM_RULE_IDS:
+                fail(f"{bundle_id}: policy SARIF wasm result has unknown ruleId {result.get('ruleId')!r}")
+            if not isinstance(rule_index, int) or rule_index < 10 or rule_index > 19:
+                fail(f"{bundle_id}: policy SARIF wasm result has invalid ruleIndex {rule_index!r}")
+            if result["ruleId"] != WASM_RULE_IDS[rule_index - 10]:
+                fail(f"{bundle_id}: policy SARIF wasm ruleIndex does not match ruleId")
+        else:
+            if result.get("ruleId") not in RULE_IDS:
+                fail(f"{bundle_id}: policy SARIF result has unknown scan ruleId {result.get('ruleId')!r}")
+            if not isinstance(rule_index, int) or rule_index < 0 or rule_index > 9:
+                fail(f"{bundle_id}: policy SARIF scan result has invalid ruleIndex {rule_index!r}")
+            if result["ruleId"] != RULE_IDS[rule_index]:
+                fail(f"{bundle_id}: policy SARIF scan ruleIndex does not match ruleId")
+    wasm_results = [r for r in results if (r.get("properties") or {}).get("policy") == "wasm"]
+    if len(wasm_results) != len(wasm_changes):
+        fail(
+            f"{bundle_id}: policy SARIF wasm results ({len(wasm_results)}) != "
+            f"wasm changes ({len(wasm_changes)})"
+        )
+
+
 def policy_bundle(
     *,
     out_dir: Path,
@@ -128,10 +244,13 @@ def policy_bundle(
     baseline_wasm: str | None,
     candidate_wasm: str | None,
     expect_exit: int,
+    tool_version: str,
 ) -> tuple[dict[str, object], dict]:
     """Run `guard policy check`, compare stdout to --out, and build the bundle."""
     report_rel = f"data/{bundle_id}/policy-report.json"
     config_out_rel = f"data/{bundle_id}/policy.json"
+    sarif_rel = f"data/{bundle_id}/policy-report.sarif"
+    summary_rel = f"data/{bundle_id}/policy-summary.md"
     config_src = REPO_ROOT / config_rel
     if not config_src.is_file():
         fail(f"{bundle_id}: policy config missing: {config_rel}")
@@ -162,6 +281,10 @@ def policy_bundle(
         "json",
         "--out",
         str(out_dir / report_rel),
+        "--sarif-out",
+        str(out_dir / sarif_rel),
+        "--summary-out",
+        str(out_dir / summary_rel),
         "--today",
         TODAY,
     ]
@@ -175,6 +298,14 @@ def policy_bundle(
         fail(f"{bundle_id}: stdout JSON differs from --out artifact")
     if report.get("evaluated_on") != TODAY:
         fail(f"{bundle_id}: expected evaluated_on {TODAY}, got {report.get('evaluated_on')}")
+    policy_sarif = load_json(out_dir / sarif_rel)
+    validate_policy_sarif(bundle_id, policy_sarif, report, tool_version)
+    summary_text = (out_dir / summary_rel).read_text(encoding="utf-8")
+    verdict_word = str(report.get("verdict", "")).upper()
+    if not summary_text.startswith(f"# Proofgate policy check: {verdict_word}\n"):
+        fail(f"{bundle_id}: policy summary heading mismatch")
+    if str(report.get("policy_digest", "")) not in summary_text:
+        fail(f"{bundle_id}: policy summary does not contain the policy digest")
 
     bundle: dict[str, object] = {
         "id": bundle_id,
@@ -186,6 +317,8 @@ def policy_bundle(
         "artifacts": [
             artifact(out_dir, report_rel, "policy-report", "policy-report.json"),
             artifact(out_dir, config_out_rel, "policy-config", "policy.json"),
+            artifact(out_dir, sarif_rel, "policy-sarif", "Policy SARIF 2.1.0"),
+            artifact(out_dir, summary_rel, "policy-summary", "Policy summary (Markdown)"),
         ],
         "results": [{"label": "guard policy check", "exit_code": expect_exit}],
     }
@@ -252,24 +385,88 @@ def main() -> int:
             "vulnerable-fixture",
             "Vulnerable fixture pair (expected fail)",
             "The vulnerable baseline/candidate fixture pair. guard scan must reject it with named upgrade hazards.",
+            "",
             BASELINE_VULNERABLE,
             CANDIDATE_VULNERABLE,
             1,
             "fail",
             6,
+            None,
+            1,
         ),
         (
             "remediated-fixture",
             "Remediated fixture pair (expected pass)",
             "The remediated baseline/candidate fixture pair. guard scan must report zero hazards and pass.",
+            "",
             BASELINE_REMEDIATED,
             CANDIDATE_REMEDIATED,
             0,
             "pass",
             0,
+            None,
+            1,
+        ),
+        (
+            "scan-auth-helper",
+            "Helper-delegated auth + cfg(test) exclusion (expected pass)",
+            (
+                "fixtures/auth-helper: entry points call auth::require_admin in src/auth.rs, and a "
+                "#[cfg(test)] module holds an auth-less swap helper and a reordered DataKey enum. "
+                "Both test-only items are ignored and helper auth resolves transitively, so guard scan "
+                "passes with 0 findings."
+            ),
+            (
+                "Source-level name-based analysis across the tree: calls resolve by function name, "
+                "auth is transitive through helper calls, and #[cfg(test)] / #[cfg(all(test, ...))] "
+                "items plus tests/ trees, tests.rs and test.rs files are excluded with line numbers "
+                "preserved. No control-flow, module-path or external-helper analysis is performed."
+            ),
+            "fixtures/auth-helper/baseline",
+            "fixtures/auth-helper/candidate",
+            0,
+            "pass",
+            0,
+            None,
+            2,
+        ),
+        (
+            "scan-entrypoint-type-changed",
+            "Entry-point type change, same arity (expected pass with 2 medium findings)",
+            (
+                "fixtures/type-break: pay changes its second parameter from i128 to u64 and tally "
+                "changes its return type from i128 to u64. Parameter counts and require_auth are "
+                "unchanged, so the v3 entrypoint-type-changed rule reports both as medium findings "
+                "while the scan verdict stays pass (fail_on high)."
+            ),
+            (
+                "The new entrypoint-type-changed rule compares whitespace-normalised parameter type "
+                "lists and return types for public entry points present in both trees with the same "
+                "parameter count. This fixture is the regression control for the old blind spot: "
+                "same-arity ABI type changes."
+            ),
+            "fixtures/type-break/baseline",
+            "fixtures/type-break/candidate",
+            0,
+            "pass",
+            2,
+            "entrypoint-type-changed",
+            1,
         ),
     ]
-    for bundle_id, title, summary, baseline, candidate, expect_exit, expect_verdict, expect_findings in scan_specs:
+    for (
+        bundle_id,
+        title,
+        summary,
+        notes,
+        baseline,
+        candidate,
+        expect_exit,
+        expect_verdict,
+        expect_findings,
+        expect_rule,
+        expect_files,
+    ) in scan_specs:
         rel = f"data/{bundle_id}/report.json"
         guard.run(
             ["scan", "--baseline", baseline, "--candidate", candidate, "--out", str(out_dir / rel)],
@@ -281,6 +478,18 @@ def main() -> int:
             fail(f"{bundle_id}: expected verdict {expect_verdict}, got {report.get('verdict')}")
         if len(report.get("findings", [])) != expect_findings:
             fail(f"{bundle_id}: expected {expect_findings} findings, got {len(report.get('findings', []))}")
+        report_summary = report.get("summary") or {}
+        if report_summary.get("files_scanned") != expect_files:
+            fail(
+                f"{bundle_id}: expected files_scanned {expect_files}, "
+                f"got {report_summary.get('files_scanned')!r}"
+            )
+        if expect_rule is not None:
+            for finding in report.get("findings", []):
+                if finding.get("rule") != expect_rule or finding.get("severity") != "medium":
+                    fail(f"{bundle_id}: expected only medium {expect_rule} findings")
+            if report_summary.get("medium") != expect_findings or report_summary.get("high") != 0:
+                fail(f"{bundle_id}: expected summary medium={expect_findings} high=0")
 
         sarif_rel = f"data/{bundle_id}/report.sarif"
         guard.run(
@@ -310,6 +519,9 @@ def main() -> int:
                 f"{bundle_id}: expected SARIF driver version {version_text.split()[1]}, "
                 f"got {driver.get('version')!r}"
             )
+        driver_rules = driver.get("rules") or []
+        if [rule.get("id") for rule in driver_rules] != list(RULE_IDS):
+            fail(f"{bundle_id}: SARIF rule catalogue does not match the 10-rule catalogue")
         sarif_results = runs[0].get("results") or []
         if len(sarif_results) != len(report.get("findings", [])):
             fail(
@@ -319,6 +531,8 @@ def main() -> int:
         for result in sarif_results:
             if result.get("ruleId") not in RULE_IDS:
                 fail(f"{bundle_id}: SARIF result has unknown ruleId {result.get('ruleId')!r}")
+            if result.get("ruleIndex") != RULE_IDS.index(result.get("ruleId")):
+                fail(f"{bundle_id}: SARIF result ruleIndex does not match the rule catalogue")
 
         bundles.append(
             {
@@ -326,7 +540,7 @@ def main() -> int:
                 "title": title,
                 "kind": "scan",
                 "summary": summary,
-                "notes": "",
+                "notes": notes,
                 "commands": [
                     f"guard scan --baseline {baseline} --candidate {candidate}",
                     (
@@ -579,6 +793,7 @@ def main() -> int:
         baseline_wasm=None,
         candidate_wasm=None,
         expect_exit=1,
+        tool_version=version_text.split()[1],
     )
     if strict_report.get("verdict") != "fail":
         fail(f"policy-strict-vulnerable: expected verdict fail, got {strict_report.get('verdict')!r}")
@@ -619,6 +834,7 @@ def main() -> int:
         baseline_wasm="contracts/prebuilt/guarded.wasm",
         candidate_wasm="contracts/prebuilt/candidate.wasm",
         expect_exit=0,
+        tool_version=version_text.split()[1],
     )
     if remediated_report.get("verdict") != "pass":
         fail(
@@ -654,12 +870,12 @@ def main() -> int:
         title="Policy waiver applied: one hazard waived, the rest still fail",
         summary=(
             "examples/policy/waiver-demo.json waives upgrade-unprotected in src/lib.rs "
-            "(function upgrade) until 2027-12-31. Evaluated on 2026-12-22, the waiver moves one "
+            "(function upgrade) until 2027-12-31. Evaluated on 2026-12-23, the waiver moves one "
             "finding to waived and the remaining 5 findings still fail the gate."
         ),
         notes=(
             "A waiver is an explicit, auditable suppression with a mandatory reason and expiry "
-            "date. This demo is evaluated with --today 2026-12-22 while the waiver expires "
+            "date. This demo is evaluated with --today 2026-12-23 while the waiver expires "
             "2027-12-31, so it is active: one upgrade-unprotected finding in src/lib.rs "
             "(function upgrade) is waived and the remaining 5 hazards still fail the strict "
             "fail_on=medium gate. Offline local policy evaluation only; no chain or registry "
@@ -671,6 +887,7 @@ def main() -> int:
         baseline_wasm=None,
         candidate_wasm=None,
         expect_exit=1,
+        tool_version=version_text.split()[1],
     )
     if waiver_report.get("verdict") != "fail":
         fail(f"policy-waiver-demo: expected verdict fail, got {waiver_report.get('verdict')!r}")
@@ -693,8 +910,68 @@ def main() -> int:
     if not waiver_report.get("failures"):
         fail("policy-waiver-demo: expected non-empty failures")
     if waiver_report.get("expired_waivers"):
-        fail("policy-waiver-demo: expected no expired waivers on 2026-12-22")
+        fail("policy-waiver-demo: expected no expired waivers on 2026-12-23")
     bundles.append(waiver_bundle)
+
+    type_break_bundle, type_break_report = policy_bundle(
+        out_dir=out_dir,
+        guard=guard,
+        bundle_id="policy-entrypoint-type-changed",
+        title="Policy gate (strict): same-arity entry-point type changes fail",
+        summary=(
+            "examples/policy/strict.json (fail_on=medium) evaluated on fixtures/type-break: "
+            "the scanner reports 2 medium entrypoint-type-changed findings and the policy gate "
+            "fails on them even though the standalone scan verdict is pass."
+        ),
+        notes=(
+            "The standalone scan uses the default high threshold, so the new medium "
+            "entrypoint-type-changed findings pass the scan (exit 0). The strict policy sets "
+            "fail_on=medium, so the same two findings fail the policy gate (exit 1). The policy "
+            "SARIF document carries both results with ruleIndex 9 and warning level. Offline "
+            "local policy evaluation only; no chain or registry interaction is involved."
+        ),
+        config_rel="examples/policy/strict.json",
+        baseline="fixtures/type-break/baseline",
+        candidate="fixtures/type-break/candidate",
+        baseline_wasm=None,
+        candidate_wasm=None,
+        expect_exit=1,
+        tool_version=version_text.split()[1],
+    )
+    if type_break_report.get("verdict") != "fail":
+        fail(
+            "policy-entrypoint-type-changed: expected verdict fail, "
+            f"got {type_break_report.get('verdict')!r}"
+        )
+    type_break_scan = type_break_report.get("scan") or {}
+    type_break_findings = type_break_scan.get("findings", [])
+    if len(type_break_findings) != 2:
+        fail(
+            "policy-entrypoint-type-changed: expected 2 effective findings, "
+            f"got {len(type_break_findings)}"
+        )
+    if type_break_report.get("counts", {}).get("medium") != 2:
+        fail("policy-entrypoint-type-changed: expected counts.medium == 2")
+    if any(f.get("rule") != "entrypoint-type-changed" for f in type_break_findings):
+        fail("policy-entrypoint-type-changed: expected only entrypoint-type-changed findings")
+    if len(type_break_scan.get("waived", [])) != 0 or len(type_break_scan.get("ignored", [])) != 0:
+        fail("policy-entrypoint-type-changed: expected no waived or ignored findings")
+    if type_break_report.get("wasm") is not None:
+        fail("policy-entrypoint-type-changed: expected wasm to be null")
+    if not type_break_report.get("failures"):
+        fail("policy-entrypoint-type-changed: expected non-empty failures")
+    bundles.append(type_break_bundle)
+
+    schema_src_dir = REPO_ROOT / "schemas"
+    out_schema_dir = out_dir / "schemas"
+    if out_schema_dir.exists():
+        shutil.rmtree(out_schema_dir)
+    out_schema_dir.mkdir(parents=True)
+    schema_names = sorted(path.name for path in schema_src_dir.glob("*.schema.json"))
+    if tuple(schema_names) != SCHEMA_FILES:
+        fail(f"expected schemas {SCHEMA_FILES}, found {schema_names}")
+    for name in SCHEMA_FILES:
+        shutil.copyfile(schema_src_dir / name, out_schema_dir / name)
 
     manifest = {
         "schema_version": DASHBOARD_SCHEMA,

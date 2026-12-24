@@ -5,7 +5,94 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Release tags carry suffixes (`v1.0.0-hackathon`, `v1.1.0-hardening`); the
 `v2.0.0` tag is pushed after CI verification (recorded in
-`docs/verification/v2-policy-gate.md`).
+`docs/verification/v2-policy-gate.md`), and `v3.0.0` likewise after CI
+(recorded in `docs/verification/v3-project-policy.md`).
+
+## [3.0.0] - 2026-12-24
+
+Project-aware analysis and CI-native policy reporting (design contract:
+`docs/design/v3-project-policy.md`, roadmap items E15–E20). Additive over
+2.0.0: no on-chain contract, tag, prebuilt wasm or historical evidence changes.
+
+### Added
+
+- **Scanner v3 analysis** (10-rule catalogue): transitive authorisation
+  resolution through helper calls across the whole source tree (name-based,
+  least fixpoint, conservative on ambiguous names), reachability-aware
+  `upgrade-unprotected` (a swap helper is protected when every call path from
+  a public entry point passes through an auth-enforcing function;
+  unreferenced private swap helpers stay flagged), test-only code exclusion
+  (`tests/` directories, `tests.rs`/`test.rs` files, and `#[cfg(test)]` /
+  `#[cfg(all(test, ...))]` items blanked out with line numbers preserved;
+  `#[cfg(any(test, ...))]` and `#[cfg(not(test))]` remain scanned), and the
+  new `entrypoint-type-changed` rule (medium) for same-arity public entry
+  points whose normalised parameter types or return type changed. Fixture
+  outputs: vulnerable pair still exactly 6 findings (4 high, 2 medium, exit
+  1), remediated still 0 (exit 0); new `fixtures/auth-helper` (0 findings,
+  exit 0) and `fixtures/type-break` (2 medium `entrypoint-type-changed`,
+  exit 0).
+- **Policy reporting v3**: `guard policy check --format text|json|sarif|
+  markdown` with `--sarif-out <file>` (deterministic policy SARIF 2.1.0:
+  20-rule catalogue = 10 scan + 10 wasm rules with stable `ruleIndex`,
+  effective findings as results, waived findings as results with
+  `suppressions`, ignored findings omitted, wasm changes as results with
+  `logicalLocations`, run properties carrying verdict/digest/thresholds/
+  counts) and `--summary-out <file>` (GFM Markdown step summary with verdict
+  heading, counts table, failures, effective/waived findings tables, wasm
+  table and digest). New `guard policy init [--out] [--force]` writes a
+  valid starter config (creates parent dirs, refuses overwrite without
+  `--force`, exit 2). Config accepts an optional non-empty `$schema` string
+  (validated but excluded from `policy_digest`); blank `$schema`, blank
+  waiver `function` and unknown fields are rejected with exit 2.
+- **Published JSON Schemas**: `schemas/policy.schema.json`,
+  `schemas/report.schema.json`, `schemas/policy-report.schema.json`,
+  `schemas/receipt.schema.json` (JSON Schema 2020-12, strict
+  `additionalProperties: false`) plus `scripts/validate-schemas.py`, which
+  validates every schema with the real `jsonschema` package (Draft 2020-12)
+  against the committed examples/demo artifacts and, with `--data-dir`,
+  every artifact in a built dashboard data directory.
+- **Composite action v3**: new outputs `policy-sarif-path` and
+  `policy-summary-path`; the policy step runs `guard policy check` with
+  `--sarif-out policy-report.sarif --summary-out policy-summary.md`,
+  appends the summary to `$GITHUB_STEP_SUMMARY` when set, and uploads
+  `policy-report.sarif` + `policy-summary.md` alongside
+  `policy-report.json` in the `<artifact-name>-policy` artifact.
+  `ci.yml` adds schema validation and smoke checks for auth-helper,
+  type-break, policy SARIF/summary and `policy init`; `proofgate-demo.yml`
+  asserts the new outputs and artifact files; `pages.yml` triggers on
+  `schemas/**`.
+- **Dashboard v3**: manifest schema `proofgate-dashboard/3` with **13 real
+  bundles** (the 10 existing plus `scan-auth-helper`,
+  `scan-entrypoint-type-changed` and `policy-entrypoint-type-changed`);
+  policy bundles also carry `policy-report.sarif` (label "Policy SARIF
+  2.1.0") and `policy-summary.md` (label "Policy summary (Markdown)");
+  `schemas/` is published at `<out>/schemas/`. The frontend accepts manifest
+  `/3`, lists all 10 scan rules in the rule reference and adds the two new
+  artifact role labels. Regenerated self-contained tour with 11 steps and 7
+  embedded screenshots.
+- **Docs and demo**: `docs/FEATURE-GUIDE.md`, `docs/EXTENDING.md`,
+  `docs/tour/onboarding.md` and `docs/demo/{report,receipt}.json` recorded
+  from guard 3.0.0; verification evidence in
+  `docs/verification/v3-project-policy.md`.
+
+### Changed
+
+- CLI version is now **3.0.0**. Report digests bind `tool_version`, so v2
+  receipts verify with a v2 binary, not with v3 — intended and documented.
+- `guard scan` `upgrade-unprotected`/`auth-removed`/`auth-added` now use the
+  resolved authorisation booleans (direct or via helpers) instead of only the
+  direct body check; the direct-public-upgrade message text is unchanged.
+- Contracts, prebuilt wasms, the submitted `v1.0.0-hackathon` tag, testnet
+  evidence, DoraHacks submission and historical media are untouched.
+
+### Verification status
+
+- Local: cargo test -p guard -> 70 tests pass; cargo fmt --all -- --check and
+  cargo clippy -p guard --all-targets -- -D warnings clean (2026-12-24).
+  Real CLI outputs for every command above are recorded in
+  `docs/tour/onboarding.md` and `docs/verification/v3-project-policy.md`.
+- CI and GitHub-hosted runs: see `docs/verification/v3-project-policy.md`
+  for run IDs (ci, Proofgate Demo, Pages and the v3.0.0 release).
 
 ## [2.0.0] - 2026-12-22
 

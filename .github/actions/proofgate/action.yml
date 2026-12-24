@@ -94,6 +94,12 @@ outputs:
   policy-exit-code:
     description: "guard policy check exit code (0 pass, 1 fail; empty if config was not supplied)"
     value: ${{ steps.policy.outputs.exit-code }}
+  policy-sarif-path:
+    description: "Path to the policy SARIF 2.1.0 report (empty if config was not supplied)"
+    value: ${{ steps.policy.outputs.sarif-path }}
+  policy-summary-path:
+    description: "Path to the policy Markdown summary (empty if config was not supplied)"
+    value: ${{ steps.policy.outputs.summary-path }}
 
 runs:
   using: "composite"
@@ -218,7 +224,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        ARGS=(policy check --config "${{ inputs.config }}" --baseline "${{ inputs.path }}" --candidate "${{ inputs.candidate-path }}" --format json --out policy-report.json)
+        ARGS=(policy check --config "${{ inputs.config }}" --baseline "${{ inputs.path }}" --candidate "${{ inputs.candidate-path }}" --format json --out policy-report.json --sarif-out policy-report.sarif --summary-out policy-summary.md)
         BASELINE_WASM="${{ inputs.baseline-wasm }}"
         CANDIDATE_WASM="${{ inputs.candidate-wasm }}"
         if [ -n "$BASELINE_WASM" ] || [ -n "$CANDIDATE_WASM" ]; then
@@ -243,6 +249,16 @@ runs:
           cat policy-stderr.log >&2 || true
           exit 2
         fi
+        if [ ! -s policy-report.sarif ]; then
+          echo "Proofgate: guard policy check produced no policy SARIF report (exit $CODE)" >&2
+          cat policy-stderr.log >&2 || true
+          exit 2
+        fi
+        if [ ! -s policy-summary.md ]; then
+          echo "Proofgate: guard policy check produced no policy summary (exit $CODE)" >&2
+          cat policy-stderr.log >&2 || true
+          exit 2
+        fi
         VERDICT=$(jq -r .verdict policy-report.json)
         DIGEST=$(jq -r .policy_digest policy-report.json)
         {
@@ -250,7 +266,12 @@ runs:
           echo "digest=$DIGEST"
           echo "report=policy-report.json"
           echo "exit-code=$CODE"
+          echo "sarif-path=policy-report.sarif"
+          echo "summary-path=policy-summary.md"
         } >> "$GITHUB_OUTPUT"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat policy-summary.md >> "$GITHUB_STEP_SUMMARY"
+        fi
         echo "Proofgate policy verdict: $VERDICT (exit $CODE, digest $DIGEST)"
         jq -r '.failures[]?' policy-report.json || true
 
@@ -277,7 +298,10 @@ runs:
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.artifact-name }}-policy
-        path: policy-report.json
+        path: |
+          policy-report.json
+          policy-report.sarif
+          policy-summary.md
         retention-days: 30
 
     - name: Enforce scan verdict

@@ -96,6 +96,7 @@ enum Commands {
     },
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum PolicyCommands {
     /// Run `guard scan` (and optional wasm diff) under a `proofgate-policy/1` config.
@@ -115,15 +116,30 @@ enum PolicyCommands {
         /// Candidate compiled wasm (must be paired with --baseline-wasm).
         #[arg(long)]
         candidate_wasm: Option<PathBuf>,
-        /// text or json (default text).
+        /// text, json, sarif or markdown (default text).
         #[arg(long, default_value = "text")]
         format: String,
         /// Write the JSON policy report to this file (independent of --format).
         #[arg(long)]
         out: Option<PathBuf>,
+        /// Write the policy SARIF 2.1.0 document to this file.
+        #[arg(long)]
+        sarif_out: Option<PathBuf>,
+        /// Write the Markdown step summary to this file.
+        #[arg(long)]
+        summary_out: Option<PathBuf>,
         /// Evaluation date for waiver expiry, YYYY-MM-DD (default current UTC date).
         #[arg(long)]
         today: Option<String>,
+    },
+    /// Write a starter `proofgate-policy/1` config file.
+    Init {
+        /// Where to write the starter config.
+        #[arg(long, default_value = "proofgate.json")]
+        out: PathBuf,
+        /// Overwrite an existing file.
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -329,10 +345,14 @@ fn run() -> Result<u8> {
                 candidate_wasm,
                 format,
                 out,
+                sarif_out,
+                summary_out,
                 today,
             } => {
-                if !matches!(format.as_str(), "text" | "json") {
-                    anyhow::bail!("unknown --format `{format}`: expected text or json");
+                if !matches!(format.as_str(), "text" | "json" | "sarif" | "markdown") {
+                    anyhow::bail!(
+                        "unknown --format `{format}`: expected one of text, json, sarif, markdown"
+                    );
                 }
                 let report = policy::evaluate(
                     &config,
@@ -342,19 +362,63 @@ fn run() -> Result<u8> {
                     candidate_wasm.as_deref(),
                     today.as_deref(),
                 )?;
-                if format == "json" {
-                    println!("{}", serde_json::to_string_pretty(&report)?);
+                let sarif_doc = if format == "sarif" || sarif_out.is_some() {
+                    Some(sarif::render_policy(&report)?)
                 } else {
-                    print!("{}", policy::render_text(&report));
+                    None
+                };
+                let summary = if format == "markdown" || summary_out.is_some() {
+                    Some(policy::render_markdown(&report))
+                } else {
+                    None
+                };
+                match format.as_str() {
+                    "json" => println!("{}", serde_json::to_string_pretty(&report)?),
+                    "sarif" => println!("{}", sarif_doc.as_deref().unwrap_or_default()),
+                    "markdown" => print!("{}", summary.as_deref().unwrap_or_default()),
+                    _ => print!("{}", policy::render_text(&report)),
                 }
                 if let Some(path) = out {
                     if let Some(parent) = path.parent() {
-                        std::fs::create_dir_all(parent)?;
+                        if !parent.as_os_str().is_empty() {
+                            std::fs::create_dir_all(parent)?;
+                        }
                     }
                     std::fs::write(&path, serde_json::to_string_pretty(&report)?)?;
                     eprintln!("policy report written to {}", path.display());
                 }
+                if let Some(path) = sarif_out {
+                    if let Some(parent) = path.parent() {
+                        if !parent.as_os_str().is_empty() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+                    }
+                    let mut doc = sarif_doc.unwrap_or_default();
+                    if !doc.ends_with('\n') {
+                        doc.push('\n');
+                    }
+                    std::fs::write(&path, doc)?;
+                    eprintln!("policy sarif written to {}", path.display());
+                }
+                if let Some(path) = summary_out {
+                    if let Some(parent) = path.parent() {
+                        if !parent.as_os_str().is_empty() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+                    }
+                    let mut md = summary.unwrap_or_default();
+                    if !md.ends_with('\n') {
+                        md.push('\n');
+                    }
+                    std::fs::write(&path, md)?;
+                    eprintln!("policy summary written to {}", path.display());
+                }
                 Ok(if report.verdict == "fail" { 1 } else { 0 })
+            }
+            PolicyCommands::Init { out, force } => {
+                policy::init_config(&out, force)?;
+                println!("policy config written to {}", out.display());
+                Ok(0)
             }
         },
     }

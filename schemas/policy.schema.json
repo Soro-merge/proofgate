@@ -1,0 +1,113 @@
+{
+  "$id": "https://soro-merge.github.io/proofgate/schemas/policy.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Proofgate Policy Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "proofgate-policy/1"
+    },
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fail_on": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "default": "high"
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "off",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "propertyNames": {
+        "enum": [
+          "upgrade-unprotected",
+          "auth-removed",
+          "auth-added",
+          "storage-key-drift",
+          "storage-key-type-changed",
+          "entrypoint-removed",
+          "entrypoint-visibility-changed",
+          "entrypoint-signature-changed",
+          "enum-variant-drift",
+          "entrypoint-type-changed"
+        ]
+      }
+    },
+    "wasm": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        }
+      }
+    },
+    "waivers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["rule", "file", "reason"],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "upgrade-unprotected",
+              "auth-removed",
+              "auth-added",
+              "storage-key-drift",
+              "storage-key-type-changed",
+              "entrypoint-removed",
+              "entrypoint-visibility-changed",
+              "entrypoint-signature-changed",
+              "enum-variant-drift",
+              "entrypoint-type-changed"
+            ]
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "function": {
+            "type": "string",
+            "minLength": 1
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expires": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        }
+      }
+    }
+  }
+}

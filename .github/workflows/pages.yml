@@ -9,6 +9,7 @@ on:
       - 'fixtures/**'
       - 'contracts/prebuilt/**'
       - 'examples/policy/**'
+      - 'schemas/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 

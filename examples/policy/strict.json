@@ -1,4 +1,5 @@
 {
+  "$schema": "https://soro-merge.github.io/proofgate/schemas/policy.schema.json",
   "schema_version": "proofgate-policy/1",
   "fail_on": "medium",
   "wasm": { "fail_on": "high" }

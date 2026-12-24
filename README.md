@@ -17,28 +17,38 @@ Upgrade Guard puts the check on-chain:
 - `guard verify` **recomputes** the report digest and wasm hash from source, so a stranger can prove the receipt
   instead of trusting it.
 
-## What's new in 2.0.0 (2026-12-22)
+## What's new in 3.0.0 (2026-12-24)
 
-- **Scanner v2** — three new rules (`auth-added`, `storage-key-type-changed`,
-  `entrypoint-visibility-changed`) on top of the six v1 rules: 9 rules total.
-- **SARIF 2.1.0** — `guard scan --format sarif` / `--sarif-out <file>` emits a deterministic
-  SARIF document (9-rule catalogue, severity→level mapping, stable finding fingerprints) for
-  GitHub code scanning and other SARIF consumers.
-- **Policy as code** — `guard policy check --config proofgate.json …` evaluates a reviewed
-  `proofgate-policy/1` config: `fail_on` threshold, per-rule `off`/severity overrides, expiring
-  waivers with mandatory reasons, and an optional wasm interface gate. JSON report
-  `proofgate-policy-report/1` with a deterministic `policy_digest`. Exit codes 0/1/2.
-- **Composite action v2** — new `config`, `baseline-wasm`, `candidate-wasm` inputs; new
-  `sarif-path`, `policy-verdict`, `policy-digest`, `policy-report-path`, `policy-exit-code`
-  outputs; always uploads `report.sarif`; enforces the policy verdict.
-- **Dashboard v2** — read-only static site with 10 real bundles (7 existing + 3 policy),
-  search/filter/sort, a rule reference, copy-command buttons and full policy detail views.
-- Contracts, prebuilt wasms, the `v1.0.0-hackathon` tag and all historical evidence are **unchanged**.
-  Report digests bind `tool_version`, so v1 receipts verify with a v1 binary, not v2 — intended
-  v2 verification (tests, CI, `Proofgate Demo`, release `v2.0.0`, Pages deploy
-  and live checks) is recorded in [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md).
+- **Scanner v3** — project-aware analysis on top of the nine v2 rules: 10 rules
+  total. Transitive authorisation resolution through helper calls across the
+  whole source tree, reachability-aware `upgrade-unprotected`, test-only code
+  exclusion (`#[cfg(test)]` items, `tests/` dirs, `tests.rs`/`test.rs`), and
+  the new `entrypoint-type-changed` rule for same-arity type changes
+  (e.g. `pay(Env, Address, i128)` → `pay(Env, Address, u64)`).
+- **Policy reporting v3** — `guard policy check --format text|json|sarif|
+  markdown` with `--sarif-out` (deterministic policy SARIF 2.1.0: 20-rule
+  catalogue, waived findings as SARIF suppressions, wasm changes as results)
+  and `--summary-out` (Markdown step summary for `$GITHUB_STEP_SUMMARY`);
+  `guard policy init` writes a valid starter config; configs accept an
+  optional `$schema` field.
+- **Published JSON Schemas** — `schemas/{policy,report,policy-report,
+  receipt}.schema.json` (JSON Schema 2020-12, strict) plus
+  `scripts/validate-schemas.py` for CI/editor validation.
+- **Composite action v3** — new `policy-sarif-path` / `policy-summary-path`
+  outputs; the policy artifact now includes `policy-report.sarif` and
+  `policy-summary.md`; the summary is appended to `$GITHUB_STEP_SUMMARY`.
+- **Dashboard v3** — 13 real bundles (10 existing + auth-helper scan,
+  type-break scan, type-break policy), policy bundles carry the SARIF and
+  Markdown artifacts, `schemas/` published alongside the data.
+- Contracts, prebuilt wasms, the `v1.0.0-hackathon` tag and all historical
+  evidence are **unchanged**. Report digests bind `tool_version`, so v2
+  receipts verify with a v2 binary, not v3 — intended. v3 verification (tests,
+  CI, `Proofgate Demo`, release `v3.0.0`, Pages deploy and live checks) is
+  recorded in [`docs/verification/v3-project-policy.md`](docs/verification/v3-project-policy.md).
 
-Full history: [`CHANGELOG.md`](CHANGELOG.md) · design contract:
+Previous release: [2.0.0](#whats-new-in-2000) (policy-as-code, scan SARIF,
+composite action v2, dashboard v2). Full history: [`CHANGELOG.md`](CHANGELOG.md)
+· design contracts: [`docs/design/v3-project-policy.md`](docs/design/v3-project-policy.md),
 [`docs/design/v2-policy-gate.md`](docs/design/v2-policy-gate.md).
 
 ## Run the demo (one command)
@@ -95,12 +105,13 @@ bash scripts/demo.sh --live     # needs the Stellar CLI + a testnet identity
 `bash scripts/reproduce-blocked-upgrade.sh`. Self-attestation by the admin and attestations from
 non-allowlisted keys are refused the same way. Full evidence: [`docs/evidence/testnet.md`](docs/evidence/testnet.md).
 
-## Policy as code (v2)
+## Policy as code (v2, extended in v3)
 
 One reviewed JSON file per repository sets the gate. `examples/policy/strict.json`:
 
 ```json
 {
+  "$schema": "https://soro-merge.github.io/proofgate/schemas/policy.schema.json",
   "schema_version": "proofgate-policy/1",
   "fail_on": "medium",
   "wasm": { "fail_on": "high" }
@@ -108,43 +119,49 @@ One reviewed JSON file per repository sets the gate. `examples/policy/strict.jso
 ```
 
 ```bash
+guard policy init                                # write a valid starter config
 guard policy check --config proofgate.json --baseline <dir> --candidate <dir> \
   [--baseline-wasm <a.wasm> --candidate-wasm <b.wasm>] \
-  [--format text|json] [--out policy-report.json] [--today YYYY-MM-DD]
+  [--format text|json|sarif|markdown] [--out policy-report.json] \
+  [--sarif-out policy-report.sarif] [--summary-out policy-summary.md] [--today YYYY-MM-DD]
 ```
 
 Waivers (`examples/policy/waiver-demo.json`) suppress a named finding with a **mandatory reason**
 and an optional `function`/`line`/`expires` date; expired waivers are reported, never silently
 ignored. Per-rule `off`/severity overrides re-rank or disable rules. The JSON report carries a
-deterministic `policy_digest` that excludes the evaluation date. Exit `0` pass / `1` fail /
-`2` usage, IO or config error.
+deterministic `policy_digest` that excludes the evaluation date. v3 adds a policy SARIF 2.1.0
+document (waived findings as SARIF suppressions, wasm changes as results) and a Markdown step
+summary for `$GITHUB_STEP_SUMMARY`. Exit `0` pass / `1` fail / `2` usage, IO or config error.
 
 ## Read-only hosted dashboard
 
 Static GitHub Pages site at https://soro-merge.github.io/proofgate/ rendering real `guard` bundles
 generated at build time by `scripts/build-site.py`: scans (with SARIF), an offline attestation +
-verification, a rejected tampered receipt, three wasm interface diffs, and — in v2 — three policy
-evaluations (**10 bundles**). The v2 frontend adds search, kind filter, sort, a collapsible rule
-reference, copy-command buttons and full policy detail views. It is static only — no wallet, no
-backend, no write endpoints, no transactions; the attestation bundle is an offline receipt, not
-broadcast. The site is deployed by `.github/workflows/pages.yml` from `main`; v2 content appears at
-the live URL after the next Pages deploy. v1 evidence: [`docs/verification/e6-dashboard.md`](docs/verification/e6-dashboard.md).
+verification, a rejected tampered receipt, three wasm interface diffs, four policy evaluations and
+the v3 scanner fixtures (**13 bundles**). The frontend adds search, kind filter, sort, a collapsible
+10-rule reference, copy-command buttons and full policy detail views including the policy SARIF and
+Markdown artifacts. It is static only — no wallet, no backend, no write endpoints, no transactions;
+the attestation bundle is an offline receipt, not broadcast. The site is deployed by
+`.github/workflows/pages.yml` from `main`; v3 content appears at the live URL after the next Pages
+deploy. v1 evidence: [`docs/verification/e6-dashboard.md`](docs/verification/e6-dashboard.md).
 
 ## What the scanner checks (source-level, honest scope)
 
 | Rule | Default severity | Catches |
 | --- | --- | --- |
-| `upgrade-unprotected` | high | `update_current_contract` with no `require_auth` in the function body |
-| `auth-removed` | high | an entry point that required auth in the baseline and no longer does |
-| `auth-added` *(v2)* | medium | an entry point that did not require auth in the baseline and now does |
+| `upgrade-unprotected` | high | `update_current_contract` reachable without any auth-enforcing function on the call path (v3: helper-aware + reachability) |
+| `auth-removed` | high | an entry point that required auth in the baseline and no longer does (v3: helper-aware) |
+| `auth-added` *(v2)* | medium | an entry point that did not require auth in the baseline and now does (v3: helper-aware) |
 | `storage-key-drift` | high | `DataKey` variants removed, reordered or inserted mid-list |
 | `storage-key-type-changed` *(v2)* | high | a `DataKey` variant present in both trees changed payload shape/type |
 | `entrypoint-removed` | medium | a public entry point (or its file) deleted in the candidate |
 | `entrypoint-visibility-changed` *(v2)* | medium | a public entry point that is no longer `pub` in the candidate |
 | `entrypoint-signature-changed` | medium | same entry point, different parameter count |
 | `enum-variant-drift` | medium | any other enum whose variants change incompatibly |
+| `entrypoint-type-changed` *(v3)* | medium | same arity but a normalised parameter type or return type changed (e.g. `i128` → `u64`) |
 
-**Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged.
+**Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged;
+test-only code (`#[cfg(test)]` items, `tests/` dirs, `tests.rs`/`test.rs`) is excluded from scanning.
 **Out of scope:** recovering storage layouts from compiled wasm (public interface extraction/diffing
 is available via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
 see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or attestation backend (a **read-only** hosted dashboard now exists at https://soro-merge.github.io/proofgate/ — static page, no backend, no writes; see `docs/verification/e6-dashboard.md`), on-chain waiver enforcement and automatic SARIF upload to GitHub code scanning (the action produces `report.sarif`; the caller wires `github/codeql-action/upload-sarif`).
@@ -154,7 +171,9 @@ see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service o
 ```bash
 guard scan    --baseline <dir> --candidate <dir> [--out report.json] [--format text|json|sarif] [--sarif-out report.sarif]
 guard policy check --config <proofgate.json> --baseline <dir> --candidate <dir> \
-              [--baseline-wasm <a> --candidate-wasm <b>] [--format text|json] [--out policy-report.json] [--today YYYY-MM-DD]
+              [--baseline-wasm <a> --candidate-wasm <b>] [--format text|json|sarif|markdown] \
+              [--out policy-report.json] [--sarif-out policy-report.sarif] [--summary-out policy-summary.md] [--today YYYY-MM-DD]
+guard policy init [--out proofgate.json] [--force]
 guard attest  --candidate <dir> [--baseline <dir>] --wasm <file> --contract-id <C…> \
               --admin-id <G…> --attester <cli-alias> --registry <C…> [--broadcast]
 guard verify  --receipt <file> --candidate <dir> [--baseline <dir>] --wasm <file>
@@ -171,7 +190,7 @@ Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage, IO or parse/
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo build --release -p guard                       # CLI (2.0.0; 52 guard tests)
+cargo build --release -p guard                       # CLI (3.0.0; 70 guard tests)
 cargo build --release -p registry -p registry-timelock -p guarded -p candidate --target wasm32v1-none
 ```
 
@@ -187,6 +206,7 @@ compiles a contract.
 | `v1.0.0-hackathon` | 2026-12-18 | First release: contracts, `guard` CLI (scan/attest/verify), composite action, release workflow, testnet evidence, docs. 12 release assets with checksums. |
 | `v1.1.0-hardening` | 2026-12-19 | E1 parser hardening (semicolon trait declarations, doc-comment fences), E2 macOS release smoke tests, hardening CI evidence. |
 | `v2.0.0` | 2026-12-22 | The features listed in "What's new in 2.0.0" plus post-1.1 work that ships in this release: delay presets, timelocked attester rotation, `wasm inspect`/`diff`, dashboard v1→v2, narrated demo. Released 2026-12-22 with 12 assets (`latest`); verification recorded in [`docs/verification/v2-policy-gate.md`](docs/verification/v2-policy-gate.md). |
+| `v3.0.0` | 2026-12-24 | Project-aware analysis and CI-native policy reporting: scanner v3 (helper auth, reachability, test exclusion, `entrypoint-type-changed`), policy SARIF + Markdown summary + `policy init`, published JSON Schemas, action v3 outputs, dashboard v3 with 13 bundles. Verification recorded in [`docs/verification/v3-project-policy.md`](docs/verification/v3-project-policy.md). |
 
 ## Repository layout
 
@@ -198,15 +218,16 @@ contracts/candidate    v2 wasm used for the blocked/allowed upgrade pair
 contracts/prebuilt     committed wasms so judges never compile contracts
 crates/guard           the guard CLI (scan / policy check / attest / verify / wasm)
 examples/policy        example policy configs (strict.json, waiver-demo.json)
-fixtures/              vulnerable, remediated and malformed source pairs
-scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.* / build-site.py (dashboard generator, real guard outputs)
+fixtures/              vulnerable, remediated, auth-helper, type-break and malformed source pairs
+schemas/               published JSON Schemas (policy, report, policy-report, receipt)
+scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.* / build-site.py (dashboard generator, real guard outputs) / validate-schemas.py
 site/                  static read-only dashboard frontend
 deployments/           recorded testnet deployment (IDs, tx hashes, presets)
 docs/evidence/         the verification guide and every transaction link
-docs/verification/     CI, release, hardening, dashboard and v2 verification evidence
+docs/verification/     CI, release, hardening, dashboard, v2 and v3 verification evidence
 ```
 
-Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [v2 design contract](docs/design/v2-policy-gate.md) · [Changelog](CHANGELOG.md) · [E6 verification](docs/verification/e6-dashboard.md) · [v2 verification](docs/verification/v2-policy-gate.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
+Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [v3 design contract](docs/design/v3-project-policy.md) · [v2 design contract](docs/design/v2-policy-gate.md) · [Changelog](CHANGELOG.md) · [E6 verification](docs/verification/e6-dashboard.md) · [v3 verification](docs/verification/v3-project-policy.md) · [v2 verification](docs/verification/v2-policy-gate.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
 
 All product code in this repository was written inside the Stellar Hacks: Full Orbit window
 (2026-12-16 onward). The independent-check architecture is inspired by our earlier static-analysis

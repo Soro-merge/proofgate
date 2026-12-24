@@ -17,16 +17,21 @@ use serde::{Deserialize, Serialize};
 use crate::report::{sha256_hex, Finding, Severity, TOOL_VERSION};
 use crate::sarif;
 use crate::scan;
-use crate::wasm::{self, WasmDiff};
+use crate::wasm::{self, InterfaceChange, WasmDiff};
 
 /// Policy configuration schema identifier.
 pub const POLICY_SCHEMA: &str = "proofgate-policy/1";
 /// Policy report schema identifier.
 pub const POLICY_REPORT_SCHEMA: &str = "proofgate-policy-report/1";
+/// Canonical `$schema` URL for policy configuration files.
+pub const POLICY_SCHEMA_URL: &str =
+    "https://soro-merge.github.io/proofgate/schemas/policy.schema.json";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PolicyConfig {
+    #[serde(rename = "$schema", default)]
+    schema: Option<String>,
     schema_version: String,
     #[serde(default = "default_fail_on")]
     fail_on: String,
@@ -169,6 +174,11 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 }
 
 fn validate_config(config: &PolicyConfig) -> Result<ValidatedPolicy> {
+    if let Some(schema) = &config.schema {
+        if schema.trim().is_empty() {
+            bail!("`$schema` must not be empty");
+        }
+    }
     if config.schema_version != POLICY_SCHEMA {
         bail!(
             "unsupported policy schema_version `{}`: expected `{}`",
@@ -215,6 +225,11 @@ fn validate_config(config: &PolicyConfig) -> Result<ValidatedPolicy> {
         }
         if w.file.trim().is_empty() {
             bail!("waivers[{i}] has an empty `file`");
+        }
+        if let Some(function) = &w.function {
+            if function.trim().is_empty() {
+                bail!("waivers[{i}] has an empty `function`");
+            }
         }
         if w.reason.trim().is_empty() {
             bail!("waivers[{i}] has an empty `reason`; every waiver needs a reason");
@@ -674,6 +689,265 @@ pub fn render_text(report: &PolicyReport) -> String {
     out
 }
 
+fn severity_label(severity: &Severity) -> &'static str {
+    match severity {
+        Severity::High => "high",
+        Severity::Medium => "medium",
+        Severity::Low => "low",
+    }
+}
+
+fn md_cell(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '|' => out.push_str("\\|"),
+            '\n' | '\r' => out.push(' '),
+            c if c.is_ascii() => out.push(c),
+            _ => out.push('?'),
+        }
+    }
+    out
+}
+
+fn push_md_row(out: &mut String, cells: &[&str]) {
+    out.push('|');
+    for cell in cells {
+        out.push(' ');
+        out.push_str(&md_cell(cell));
+        out.push_str(" |");
+    }
+    out.push('\n');
+}
+
+/// Render a policy report as a deterministic GitHub-flavoured Markdown summary.
+///
+/// Output is ASCII-only and ends with a newline. Pipe characters in cell text
+/// are escaped as `\|` and newlines are replaced with spaces.
+pub fn render_markdown(report: &PolicyReport) -> String {
+    let mut out = String::new();
+    let verdict = report.verdict.to_ascii_uppercase();
+    out.push_str(&format!("# Proofgate policy check: {verdict}\n\n"));
+    out.push_str(&format!(
+        "**Policy digest:** `{}`\n",
+        md_cell(&report.policy_digest)
+    ));
+    out.push_str(&format!(
+        "**Evaluated on:** {} | **Fail on:** {} | **Wasm fail on:** {} | **Tool:** guard {}\n\n",
+        md_cell(&report.evaluated_on),
+        md_cell(&report.fail_on),
+        md_cell(&report.wasm_fail_on),
+        md_cell(&report.tool_version)
+    ));
+
+    push_md_row(
+        &mut out,
+        &[
+            "Effective high",
+            "Effective medium",
+            "Effective low",
+            "Waived",
+            "Ignored",
+            "Wasm high",
+            "Wasm medium",
+            "Wasm low",
+        ],
+    );
+    push_md_row(&mut out, &["---"; 8]);
+    let count_cells = [
+        report.counts.high.to_string(),
+        report.counts.medium.to_string(),
+        report.counts.low.to_string(),
+        report.counts.waived.to_string(),
+        report.counts.ignored.to_string(),
+        report.counts.wasm_high.to_string(),
+        report.counts.wasm_medium.to_string(),
+        report.counts.wasm_low.to_string(),
+    ];
+    let count_refs: Vec<&str> = count_cells.iter().map(|value| value.as_str()).collect();
+    push_md_row(&mut out, &count_refs);
+    out.push('\n');
+
+    out.push_str("## Failures\n");
+    if report.failures.is_empty() {
+        out.push_str("No failures.\n\n");
+    } else {
+        for failure in &report.failures {
+            out.push_str(&format!("- {}\n", md_cell(failure)));
+        }
+        out.push('\n');
+    }
+
+    out.push_str("## Effective findings\n");
+    let mut findings: Vec<&Finding> = report.scan.findings.iter().collect();
+    findings.sort_by(|a, b| cmp_finding(a, b));
+    if findings.is_empty() {
+        out.push_str("No effective findings.\n\n");
+    } else {
+        push_md_row(
+            &mut out,
+            &["Rule", "Severity", "Location", "Function", "Message"],
+        );
+        push_md_row(&mut out, &["---"; 5]);
+        for finding in findings {
+            let location = format!("{}:{}", finding.file, finding.line);
+            push_md_row(
+                &mut out,
+                &[
+                    &finding.rule,
+                    severity_label(&finding.severity),
+                    &location,
+                    finding.function.as_deref().unwrap_or("-"),
+                    &finding.message,
+                ],
+            );
+        }
+        out.push('\n');
+    }
+
+    out.push_str("## Waived findings\n");
+    let mut waived: Vec<&WaivedFinding> = report.scan.waived.iter().collect();
+    waived.sort_by(|a, b| cmp_finding(&a.finding, &b.finding));
+    if waived.is_empty() {
+        out.push_str("No waived findings.\n\n");
+    } else {
+        push_md_row(
+            &mut out,
+            &[
+                "Rule", "Severity", "Location", "Function", "Reason", "Expires",
+            ],
+        );
+        push_md_row(&mut out, &["---"; 6]);
+        for waiver in waived {
+            let finding = &waiver.finding;
+            let location = format!("{}:{}", finding.file, finding.line);
+            let expires = waiver.expires.as_deref().unwrap_or("never");
+            push_md_row(
+                &mut out,
+                &[
+                    &finding.rule,
+                    severity_label(&finding.severity),
+                    &location,
+                    finding.function.as_deref().unwrap_or("-"),
+                    &waiver.reason,
+                    expires,
+                ],
+            );
+        }
+        out.push('\n');
+    }
+
+    if let Some(diff) = &report.wasm {
+        out.push_str("## Wasm interface diff\n");
+        out.push_str(&format!(
+            "**Wasm verdict:** {} | **Changes:** {}\n\n",
+            md_cell(&diff.verdict),
+            diff.changes.len()
+        ));
+        let mut changes: Vec<&InterfaceChange> = diff.changes.iter().collect();
+        changes.sort_by(|a, b| {
+            (&a.rule, &a.subject, &a.message).cmp(&(&b.rule, &b.subject, &b.message))
+        });
+        if changes.is_empty() {
+            out.push_str("No wasm interface changes.\n\n");
+        } else {
+            push_md_row(&mut out, &["Rule", "Severity", "Subject", "Message"]);
+            push_md_row(&mut out, &["---"; 4]);
+            for change in changes {
+                push_md_row(
+                    &mut out,
+                    &[
+                        &change.rule,
+                        severity_label(&change.severity),
+                        &change.subject,
+                        &change.message,
+                    ],
+                );
+            }
+            out.push('\n');
+        }
+    }
+
+    if !report.unused_waivers.is_empty() || !report.expired_waivers.is_empty() {
+        out.push_str("## Unused / expired waivers\n");
+        for waiver in &report.unused_waivers {
+            out.push_str(&format!(
+                "- Unused waiver #{}: rule {} file {} (expires {})\n",
+                waiver.waiver_index,
+                md_cell(&waiver.rule),
+                md_cell(&waiver.file),
+                md_cell(waiver.expires.as_deref().unwrap_or("never"))
+            ));
+        }
+        for waiver in &report.expired_waivers {
+            out.push_str(&format!(
+                "- Expired waiver #{}: rule {} file {} (expired {})\n",
+                waiver.waiver_index,
+                md_cell(&waiver.rule),
+                md_cell(&waiver.file),
+                md_cell(waiver.expires.as_deref().unwrap_or("never"))
+            ));
+        }
+        out.push('\n');
+    }
+
+    out.push_str("## Ignored findings\n");
+    out.push_str(&format!(
+        "Ignored findings: {} (rules turned off by policy).\n",
+        report.scan.ignored.len()
+    ));
+    out
+}
+
+#[derive(Serialize)]
+struct StarterPolicyConfig<'a> {
+    #[serde(rename = "$schema")]
+    schema: &'a str,
+    schema_version: &'a str,
+    fail_on: &'a str,
+    rules: BTreeMap<String, String>,
+    wasm: StarterWasmConfig<'a>,
+    waivers: Vec<()>,
+}
+
+#[derive(Serialize)]
+struct StarterWasmConfig<'a> {
+    fail_on: &'a str,
+}
+
+/// Write a starter `proofgate-policy/1` config to `out`.
+///
+/// Creates parent directories and refuses to overwrite an existing file unless
+/// `force` is true. The generated file is pretty-printed JSON with a trailing
+/// newline and validates through [`load_config`].
+pub fn init_config(out: &Path, force: bool) -> Result<()> {
+    if out.exists() && !force {
+        bail!(
+            "policy config {} already exists; pass --force to overwrite it",
+            out.display()
+        );
+    }
+    if let Some(parent) = out.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .with_context(|| format!("creating directory {}", parent.display()))?;
+        }
+    }
+    let starter = StarterPolicyConfig {
+        schema: POLICY_SCHEMA_URL,
+        schema_version: POLICY_SCHEMA,
+        fail_on: "medium",
+        rules: BTreeMap::new(),
+        wasm: StarterWasmConfig { fail_on: "high" },
+        waivers: Vec::new(),
+    };
+    let mut text =
+        serde_json::to_string_pretty(&starter).context("serialising starter policy config")?;
+    text.push('\n');
+    fs::write(out, text).with_context(|| format!("writing policy config {}", out.display()))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -804,6 +1078,18 @@ impl C {
             (
                 r#"{"schema_version":"proofgate-policy/1","waivers":[{"rule":"auth-added","reason":"x"}]}"#,
                 "file",
+            ),
+            (
+                r#"{"schema_version":"proofgate-policy/1","$schema":""}"#,
+                "`$schema` must not be empty",
+            ),
+            (
+                r#"{"schema_version":"proofgate-policy/1","$schema":"   "}"#,
+                "`$schema` must not be empty",
+            ),
+            (
+                r#"{"schema_version":"proofgate-policy/1","waivers":[{"rule":"auth-added","file":"src/lib.rs","reason":"x","function":"   "}]}"#,
+                "empty `function`",
             ),
         ];
         for (json, needle) in cases {
@@ -1224,5 +1510,250 @@ impl C {
         assert!(text.contains(&format!("policy_digest: {}", r.policy_digest)));
         assert!(text.contains("fail_on=medium"));
         assert!(text.trim_end().ends_with("verdict: fail"));
+    }
+
+    #[test]
+    fn schema_field_is_accepted_and_excluded_from_digest() {
+        let env = setup(vulnerable(), &config(r#","fail_on":"medium""#));
+        let without = eval(&env, Some("2026-12-22")).unwrap();
+        std::fs::write(
+            &env.config,
+            config(
+                r#","$schema":"https://soro-merge.github.io/proofgate/schemas/policy.schema.json","fail_on":"medium""#,
+            ),
+        )
+        .unwrap();
+        let with_url = eval(&env, Some("2026-12-22")).unwrap();
+        assert_eq!(with_url.verdict, without.verdict);
+        assert_eq!(
+            with_url.policy_digest, without.policy_digest,
+            "$schema must not affect policy_digest"
+        );
+        std::fs::write(
+            &env.config,
+            config(r#","$schema":"https://example.com/other.json","fail_on":"medium""#),
+        )
+        .unwrap();
+        let with_other = eval(&env, Some("2026-12-22")).unwrap();
+        assert_eq!(with_other.policy_digest, without.policy_digest);
+    }
+
+    #[test]
+    fn markdown_summary_strict_vulnerable_shape() {
+        let env = setup(vulnerable(), &config(r#","fail_on":"medium""#));
+        let r = eval(&env, Some("2026-12-22")).unwrap();
+        assert_eq!(r.verdict, "fail");
+        let md = render_markdown(&r);
+        let second = render_markdown(&r);
+        assert_eq!(md, second, "markdown summary must be deterministic");
+        assert!(md.is_ascii(), "markdown summary must be ASCII only");
+        assert!(md.ends_with('\n'));
+        assert!(md.starts_with("# Proofgate policy check: FAIL\n\n"));
+        assert!(md.contains(&format!("**Policy digest:** `{}`\n", r.policy_digest)));
+        assert!(md.contains(&format!(
+            "**Evaluated on:** 2026-12-22 | **Fail on:** medium | **Wasm fail on:** high | **Tool:** guard {}\n",
+            TOOL_VERSION
+        )));
+        assert!(md.contains("| Effective high | Effective medium | Effective low | Waived | Ignored | Wasm high | Wasm medium | Wasm low |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n"));
+        let counts_row = format!(
+            "| {} | {} | {} | {} | {} | {} | {} | {} |\n",
+            r.counts.high,
+            r.counts.medium,
+            r.counts.low,
+            r.counts.waived,
+            r.counts.ignored,
+            r.counts.wasm_high,
+            r.counts.wasm_medium,
+            r.counts.wasm_low
+        );
+        assert!(md.contains(&counts_row), "counts row missing from:\n{md}");
+        assert!(md.contains("## Failures\n- 5 finding(s) at or above fail_on=medium\n"));
+        assert!(md.contains("## Effective findings\n| Rule | Severity | Location | Function | Message |\n| --- | --- | --- | --- | --- |\n"));
+        assert!(md.contains("| upgrade-unprotected | high | src/lib.rs:3 | upgrade | "));
+        assert!(md.contains("## Waived findings\nNo waived findings.\n"));
+        assert!(!md.contains("## Wasm interface diff"));
+        assert!(!md.contains("## Unused / expired waivers"));
+        assert!(
+            md.contains("## Ignored findings\nIgnored findings: 0 (rules turned off by policy).\n")
+        );
+    }
+
+    #[test]
+    fn markdown_summary_pass_and_wasm_section() {
+        let env = setup(BASELINE, &config(r#","fail_on":"medium""#));
+        let pass = eval(&env, Some("2026-12-22")).unwrap();
+        assert_eq!(pass.verdict, "pass");
+        let md = render_markdown(&pass);
+        assert!(md.starts_with("# Proofgate policy check: PASS\n\n"));
+        assert!(md.contains("## Failures\nNo failures.\n"));
+        assert!(md.contains("## Effective findings\nNo effective findings.\n"));
+        assert!(md.contains("## Waived findings\nNo waived findings.\n"));
+        assert!(!md.contains("## Wasm interface diff"));
+
+        std::fs::write(
+            &env.config,
+            config(r#","fail_on":"high","wasm":{"fail_on":"high"}"#),
+        )
+        .unwrap();
+        let (base_wasm, cand_wasm) = prebuilt_pair();
+        let with_wasm = evaluate(
+            &env.config,
+            Some(&env.base),
+            &env.cand,
+            Some(&base_wasm),
+            Some(&cand_wasm),
+            Some("2026-12-22"),
+        )
+        .unwrap();
+        assert!(with_wasm.wasm.is_some());
+        let md_wasm = render_markdown(&with_wasm);
+        assert!(md_wasm.contains("## Wasm interface diff\n"));
+        assert!(md_wasm.contains(&format!(
+            "**Wasm verdict:** {} | **Changes:** {}\n\n",
+            with_wasm.wasm.as_ref().unwrap().verdict,
+            with_wasm.wasm.as_ref().unwrap().changes.len()
+        )));
+        assert!(md_wasm.contains("No wasm interface changes."));
+
+        let (break_base, break_cand) = prebuilt("registry-timelock.wasm", "registry.wasm");
+        let breaking = evaluate(
+            &env.config,
+            Some(&env.base),
+            &env.cand,
+            Some(&break_base),
+            Some(&break_cand),
+            Some("2026-12-22"),
+        )
+        .unwrap();
+        assert_eq!(breaking.verdict, "fail");
+        let md_break = render_markdown(&breaking);
+        assert!(md_break
+            .contains("| Rule | Severity | Subject | Message |\n| --- | --- | --- | --- |\n"));
+        assert!(md_break.contains("| wasm-entrypoint-removed | high | "));
+        assert!(md_break.contains("- "));
+        assert!(md_break.contains("wasm change(s) at or above wasm fail_on=high"));
+    }
+
+    #[test]
+    fn markdown_summary_waivers_ignored_and_escaped_cells() {
+        let env = setup(
+            vulnerable(),
+            &config(
+                r#","fail_on":"medium","rules":{"auth-removed":"off"},"waivers":[{"rule":"upgrade-unprotected","file":"src/lib.rs","function":"upgrade","reason":"pipe | and\nnewline","expires":"2027-12-31"}]"#,
+            ),
+        );
+        let r = eval(&env, Some("2026-12-22")).unwrap();
+        assert_eq!(r.scan.waived.len(), 1);
+        assert_eq!(r.scan.ignored.len(), 2);
+        let md = render_markdown(&r);
+        assert!(md.contains("## Waived findings\n| Rule | Severity | Location | Function | Reason | Expires |\n| --- | --- | --- | --- | --- | --- |\n"));
+        assert!(
+            md.contains("pipe \\| and newline"),
+            "pipe must be escaped in:\n{md}"
+        );
+        assert!(!md.contains("pipe | and"));
+        assert!(md.contains("| 2027-12-31 |"));
+        assert!(md.contains(&format!(
+            "## Ignored findings\nIgnored findings: {} (rules turned off by policy).\n",
+            r.scan.ignored.len()
+        )));
+        assert!(md.is_ascii());
+
+        // Expired waiver appears in the unused / expired section.
+        let expired = eval(&env, Some("2028-01-01")).unwrap();
+        assert_eq!(expired.expired_waivers.len(), 1);
+        let md_expired = render_markdown(&expired);
+        assert!(md_expired.contains("## Unused / expired waivers\n"));
+        assert!(md_expired.contains(
+            "- Expired waiver #0: rule upgrade-unprotected file src/lib.rs (expired 2027-12-31)\n"
+        ));
+
+        // Unused waiver appears too.
+        std::fs::write(
+            &env.config,
+            config(r#","waivers":[{"rule":"auth-added","file":"src/lib.rs","reason":"no match"}]"#),
+        )
+        .unwrap();
+        let unused = eval(&env, Some("2026-12-22")).unwrap();
+        assert_eq!(unused.unused_waivers.len(), 1);
+        let md_unused = render_markdown(&unused);
+        assert!(md_unused.contains("## Unused / expired waivers\n"));
+        assert!(md_unused
+            .contains("- Unused waiver #0: rule auth-added file src/lib.rs (expires never)\n"));
+
+        // Pipes, newlines and non-ASCII in finding cells are sanitised.
+        let mut modified = r.clone();
+        modified.scan.findings.push(Finding {
+            id: "entrypoint-type-changed-9".to_string(),
+            rule: "entrypoint-type-changed".to_string(),
+            severity: Severity::Medium,
+            file: "src/lib.rs".to_string(),
+            line: 7,
+            function: Some("f|g".to_string()),
+            message: "a | b\nc\u{00e9}".to_string(),
+        });
+        let md_cells = render_markdown(&modified);
+        assert!(
+            md_cells.contains("| a \\| b c? |"),
+            "sanitised message missing:\n{md_cells}"
+        );
+        assert!(md_cells.contains("| f\\|g |"));
+        assert!(md_cells.is_ascii());
+        assert_eq!(md_cells, render_markdown(&modified));
+    }
+
+    #[test]
+    fn init_config_writes_parents_refuses_overwrite_and_validates() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir
+            .path()
+            .join("nested")
+            .join("deeper")
+            .join("proofgate.json");
+        init_config(&out, false).unwrap();
+        assert!(out.exists());
+        let text = std::fs::read_to_string(&out).unwrap();
+        assert!(text.ends_with('\n'));
+        assert!(text.starts_with("{\n  \"$schema\": "));
+        let keys = [
+            "\"$schema\"",
+            "\"schema_version\"",
+            "\"fail_on\"",
+            "\"rules\"",
+            "\"wasm\"",
+            "\"waivers\"",
+        ];
+        let positions: Vec<usize> = keys
+            .iter()
+            .map(|key| text.find(key).unwrap_or_else(|| panic!("missing {key}")))
+            .collect();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(text.contains(
+            "\"$schema\": \"https://soro-merge.github.io/proofgate/schemas/policy.schema.json\""
+        ));
+        assert!(text.contains("\"schema_version\": \"proofgate-policy/1\""));
+        assert!(text.contains("\"fail_on\": \"medium\""));
+        assert!(text.contains("\"rules\": {}"));
+        assert!(text.contains("\"wasm\": {\n    \"fail_on\": \"high\"\n  }"));
+        assert!(text.contains("\"waivers\": []"));
+
+        let validated = load_config(&out).unwrap();
+        assert_eq!(validated.fail_on, "medium");
+        assert_eq!(validated.wasm_fail_on, "high");
+        assert!(validated.rules.is_empty());
+        assert!(validated.waivers.is_empty());
+        let parsed: PolicyConfig = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed.schema.as_deref(), Some(POLICY_SCHEMA_URL));
+        validate_config(&parsed).unwrap();
+
+        let err = init_config(&out, false).unwrap_err();
+        let msg = format!("{err:#}");
+        assert!(msg.contains("already exists"), "{msg}");
+        assert!(msg.contains("--force"), "{msg}");
+
+        std::fs::write(&out, "custom content").unwrap();
+        init_config(&out, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), text);
+        load_config(&out).unwrap();
     }
 }

@@ -1,6 +1,6 @@
 'use strict';
 
-const MANIFEST_SCHEMA = 'proofgate-dashboard/2';
+const MANIFEST_SCHEMA = 'proofgate-dashboard/3';
 const MANIFEST_URL = 'data/manifest.json';
 const SEVERITIES = ['high', 'medium', 'low'];
 
@@ -18,18 +18,21 @@ const ROLE_LABELS = {
   sarif: 'SARIF 2.1.0',
   'policy-report': 'Policy report (JSON)',
   'policy-config': 'Policy config (JSON)',
+  'policy-sarif': 'Policy SARIF 2.1.0',
+  'policy-summary': 'Policy summary (Markdown)',
 };
 
 const RULE_CATALOGUE = [
-  { id: 'upgrade-unprotected', severity: 'high', description: 'update_current_contract in a function body with no require_auth in the same body.' },
-  { id: 'auth-removed', severity: 'high', description: 'An entry point required require_auth in the baseline and no longer does.' },
-  { id: 'auth-added', severity: 'medium', description: 'An entry point did not require require_auth in the baseline and now does — callers that do not sign will fail.' },
+  { id: 'upgrade-unprotected', severity: 'high', description: 'update_current_contract is reachable from a public function over a path with no auth-enforcing function (direct require_auth or helper-delegated auth resolved transitively across the source tree), or sits in an unreferenced private helper with no auth.' },
+  { id: 'auth-removed', severity: 'high', description: 'An entry point required auth (require_auth directly or through helper calls resolved across the tree) in the baseline and no longer does.' },
+  { id: 'auth-added', severity: 'medium', description: 'An entry point did not require auth in the baseline and now does (directly or through helper calls) — callers that do not sign will fail.' },
   { id: 'storage-key-drift', severity: 'high', description: 'DataKey variants were removed, reordered, or inserted mid-list.' },
   { id: 'storage-key-type-changed', severity: 'high', description: 'A DataKey variant present in both trees changed payload shape or type (e.g. Foo to Foo(u64), Foo(u64) to Foo(u32), tuple to struct).' },
   { id: 'entrypoint-removed', severity: 'medium', description: 'A public entry point (or its file) was removed; __constructor is excluded.' },
   { id: 'entrypoint-visibility-changed', severity: 'medium', description: 'A public entry point exists in the candidate but is no longer pub.' },
   { id: 'entrypoint-signature-changed', severity: 'medium', description: 'An entry point changed its parameter count.' },
   { id: 'enum-variant-drift', severity: 'medium', description: 'Non-DataKey enum variants changed incompatibly.' },
+  { id: 'entrypoint-type-changed', severity: 'medium', description: 'A public entry point kept its parameter count but a normalised parameter type or the return type changed (e.g. amount i128 to u64).' },
 ];
 
 const RECEIPT_FIELDS = [
@@ -583,7 +586,7 @@ function buildRuleReference() {
   const details = el('details', 'rule-reference');
   details.append(el('summary', null, 'Rule reference'));
   const body = el('div', 'rule-reference-body');
-  body.append(el('p', 'rule-reference-note', 'The nine scanner rules, their default severities, and what each one flags.'));
+  body.append(el('p', 'rule-reference-note', 'The ten scanner rules, their default severities, and what each one flags.'));
 
   const wrap = createTableWrap('Scanner rule reference');
   const table = el('table', 'data-table rule-table');
