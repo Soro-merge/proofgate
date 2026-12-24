@@ -264,6 +264,8 @@ Recorded 2026-12-24 against commit `82235d9` (pushed to `main`) and tag
 | 51632363801 | `Proofgate Demo` | push `main` | attempt 1: 7/8 jobs success, `Composite Action (download release binary)` failed at 6s — the documented bootstrap race (the then-latest release was `v2.0.0`, which lacks the v3 policy SARIF/summary flags). **Attempt 2 (rerun after the `v3.0.0` release): all 8 jobs success**, including `Composite Action (download release binary)` in 11s against the verified v3.0.0 Linux binary with `config: examples/policy/strict.json` |
 | 51632363924 | `Proofgate Dashboard` (Pages) | push `main` | **success** (1m11s) — deployed v3 content |
 | 51633569544 | `release` | tag `v3.0.0` | **success** — all 5 jobs (windows/macos-aarch64/macos-x86_64/linux CLI + prebuilt wasms); **12 assets**; `releases/latest` = `v3.0.0` |
+| 51640628885 | `ci` | push `main` (docs commit `552f8db`) | **success** (59s) |
+| 51640628781 | `Proofgate Demo` | push `main` (docs commit `552f8db`) | **success** (48s, all 8 jobs including `download release binary` against v3.0.0) |
 
 ### 10.1 Live-site checks (verified after the Pages deploy)
 
