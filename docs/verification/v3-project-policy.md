@@ -5,9 +5,8 @@ Verification evidence for the v3.0 phase (roadmap items E15–E20, design contra
 **2026-12-24 from real runs** of the built binary `target/release/guard.exe`
 (`guard 3.0.0`, SHA-256
 `e31dab2cb637421fdeb6e800b9dc82ce3cb05adaaeb2b716571eb4ce3f2c5489`) on Windows.
-CI, release and live-site run IDs are recorded in the sections marked
-PENDING-RUN until those GitHub-hosted runs complete; nothing is asserted that
-has not actually run.
+CI, release, live-site and Demo-rerun results are recorded in §10 with their real
+GitHub run IDs; nothing is asserted that has not actually run.
 
 Toolchain: cargo/rustc 1.100.1, Python 3.11.9, `jsonschema` 4.26.0, PyYAML
 6.0.3. Guard exit codes: `0` pass/verified, `1` findings/mismatch/fail,
@@ -17,12 +16,12 @@ Toolchain: cargo/rustc 1.100.1, Python 3.11.9, `jsonschema` 4.26.0, PyYAML
 
 | Item | Deliverable | Status |
 | --- | --- | --- |
-| E15 | Scanner v3: helper auth resolution, reachability-aware `upgrade-unprotected`, test-code exclusion, `entrypoint-type-changed` (10 rules), new `fixtures/auth-helper` + `fixtures/type-break` | DONE (local) |
-| E16 | Policy reporting v3: `--format text\|json\|sarif\|markdown`, `--sarif-out`, `--summary-out`, `guard policy init`, optional `$schema` | DONE (local) |
-| E17 | JSON Schemas (`schemas/*.schema.json`) + `scripts/validate-schemas.py` | DONE (local) |
-| E18 | Composite action v3 outputs + workflow updates (`ci.yml`, `proofgate-demo.yml`, `pages.yml`) | DONE (local syntax); CI PENDING-RUN |
-| E19 | Dashboard v3: 13 bundles, policy SARIF/summary artifacts, `schemas/` published, frontend `/3` + 10 rules | DONE (local build); Pages PENDING-RUN |
-| E20 | `guard 3.0.0`, CHANGELOG/README/FEATURE-GUIDE/EXTENDING/onboarding, demo regen, this doc | DONE (local); release PENDING-RUN |
+| E15 | Scanner v3: helper auth resolution, reachability-aware `upgrade-unprotected`, test-code exclusion, `entrypoint-type-changed` (10 rules), new `fixtures/auth-helper` + `fixtures/type-break` | DONE (local + ci) |
+| E16 | Policy reporting v3: `--format text\|json\|sarif\|markdown`, `--sarif-out`, `--summary-out`, `guard policy init`, optional `$schema` | DONE (local + ci) |
+| E17 | JSON Schemas (`schemas/*.schema.json`) + `scripts/validate-schemas.py` | DONE (local + ci) |
+| E18 | Composite action v3 outputs + workflow updates (`ci.yml`, `proofgate-demo.yml`, `pages.yml`) | DONE (ci 51632363857, Demo 51632363801 attempt 2 all 8 jobs, Pages 51632363924) |
+| E19 | Dashboard v3: 13 bundles, policy SARIF/summary artifacts, `schemas/` published, frontend `/3` + 10 rules | DONE (local build + Pages deploy, verified live) |
+| E20 | `guard 3.0.0`, CHANGELOG/README/FEATURE-GUIDE/EXTENDING/onboarding, demo regen, this doc | DONE (release 51633569544, 12 assets, `latest` = v3.0.0) |
 
 ## 2. Local build, format and lint
 
@@ -241,7 +240,9 @@ blocks** pass `bash -n`:
   3.0.0 / 10 rules.
 - `pages.yml`: triggers on `schemas/**`.
 
-Real GitHub-hosted runs: PENDING-RUN (see §10).
+Real GitHub-hosted runs: ci 51632363857 (success), Proofgate Demo 51632363801
+(attempt 2: all 8 jobs success), Pages 51632363924 (success), release 51633569544
+(success, 12 assets); full table in §10.
 
 ## 9. Frozen / unchanged (verified untouched)
 
@@ -252,21 +253,32 @@ DoraHacks Build 55387, historical field reports, recorded media
 evidence `docs/verification/v2-policy-gate.md`. No on-chain contract code or
 prebuilt wasm changed.
 
-## 10. CI, release and live-site verification — PENDING-RUN
+## 10. CI, release and live-site verification
 
-These GitHub-hosted runs are recorded here once they complete (honesty rule: no
-run ID is asserted before it exists):
+Recorded 2026-12-24 against commit `82235d9` (pushed to `main`) and tag
+`v3.0.0`. Honesty rule: only runs that actually completed are asserted.
 
-| Run | Workflow | Trigger | Result |
+| Run ID | Workflow | Trigger | Result |
 | --- | --- | --- | --- |
-| PENDING-RUN | `ci` | push `main` (v3 commit) | pending |
-| PENDING-RUN | `Proofgate Demo` | push `main` | pending (release-binary job expected to fail once before `v3.0.0` exists; rerun after release) |
-| PENDING-RUN | `Proofgate Dashboard` (Pages) | push `main` | pending |
-| PENDING-RUN | `release` | tag `v3.0.0` | pending (expect 12 assets, `latest` = v3.0.0) |
+| 51632363857 | `ci` | push `main` | **success** (`test` job 2m19s: fmt, clippy, workspace tests, contract builds, policy/SARIF smoke, schema validation, dashboard build, demo) |
+| 51632363801 | `Proofgate Demo` | push `main` | attempt 1: 7/8 jobs success, `Composite Action (download release binary)` failed at 6s — the documented bootstrap race (the then-latest release was `v2.0.0`, which lacks the v3 policy SARIF/summary flags). **Attempt 2 (rerun after the `v3.0.0` release): all 8 jobs success**, including `Composite Action (download release binary)` in 11s against the verified v3.0.0 Linux binary with `config: examples/policy/strict.json` |
+| 51632363924 | `Proofgate Dashboard` (Pages) | push `main` | **success** (1m11s) — deployed v3 content |
+| 51633569544 | `release` | tag `v3.0.0` | **success** — all 5 jobs (windows/macos-aarch64/macos-x86_64/linux CLI + prebuilt wasms); **12 assets**; `releases/latest` = `v3.0.0` |
 
-Live-site checks after the Pages deploy: manifest `proofgate-dashboard/3`, 13
-bundles, `tool_version 3.0.0`, `/schemas/policy.schema.json` HTTP 200 —
-PENDING-RUN.
+### 10.1 Live-site checks (verified after the Pages deploy)
+
+- `https://soro-merge.github.io/proofgate/data/manifest.json` →
+  `schema_version: proofgate-dashboard/3`, `tool_version: 3.0.0`, **13 bundles**.
+- `https://soro-merge.github.io/proofgate/schemas/policy.schema.json` →
+  **HTTP 200**, 2637 bytes.
+
+### 10.2 Release assets (v3.0.0)
+
+12 assets on the `v3.0.0` release: `guard-linux-x86_64` (+`.sha256`),
+`guard-macos-aarch64` (+`.sha256`), `guard-macos-x86_64` (+`.sha256`),
+`guard-windows-x86_64.exe` (+`.sha256`), `candidate.wasm`, `guarded.wasm`,
+`registry.wasm`, `SHA256SUMS.txt`. `gh api repos/Soro-merge/proofgate/releases/latest`
+→ `tag_name: v3.0.0`.
 
 ## 11. Known gaps (honest)
 

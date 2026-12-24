@@ -1,8 +1,11 @@
 # Proofgate 3.0 -- Project-aware analysis and CI-native policy reporting
 
-Status: **IN PROGRESS** (started 2026-12-23). This document is the shared contract for the
-v3.0 phase (roadmap items E15-E20). It is written before the code; every claim here becomes
-true only when the corresponding verification evidence exists.
+Status: **COMPLETE** (started 2026-12-23, released 2026-12-24). This document is the shared
+contract for the v3.0 phase (roadmap items E15-E20). It is written before the code; every claim
+here became true only when the corresponding verification evidence existed. The evidence is
+recorded in `docs/verification/v3-project-policy.md` (local runs, ci 51632363857, Proofgate Demo
+51632363801 attempt 2, Pages 51632363924, release 51633569544 with 12 assets and `latest` =
+`v3.0.0`, and live-site checks).
 
 ## 1. Why v3.0
 
