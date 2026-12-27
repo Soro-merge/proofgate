@@ -30,6 +30,20 @@ else
 fi
 echo "guard: ${GUARD[*]}"
 
+# The v3 demo needs the 3.x CLI (the archived v1.0.0-hackathon asset is guard
+# 0.1.0 and does not understand the v2/v3 rules or the policy subcommand).
+GUARD_VERSION="$("${GUARD[@]}" --version 2>/dev/null || true)"
+case "$GUARD_VERSION" in
+  "guard 3."*) ;;
+  *)
+    echo "Proofgate demo needs guard 3.x (found: ${GUARD_VERSION:-no version output})."
+    echo "Download the v3.0.0 asset for your OS from https://github.com/Soro-merge/proofgate/releases/latest"
+    echo "and put it in bin/ (guard on Linux/macOS, guard.exe on Windows)."
+    exit 2
+    ;;
+esac
+echo "version: $GUARD_VERSION"
+
 step() { echo; echo "---- $* ----"; }
 
 step "1/6 scan the VULNERABLE pair (must fail with named findings)"

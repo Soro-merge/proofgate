@@ -154,6 +154,9 @@ jobs:
           python3 scripts/validate-schemas.py
           python3 scripts/validate-schemas.py --data-dir public/data
 
+      - name: check local documentation links
+        run: python3 scripts/check-doc-links.py
+
       - name: demo (offline replay)
         run: |
           mkdir -p bin

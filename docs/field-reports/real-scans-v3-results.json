@@ -1,0 +1,3029 @@
+{
+ "schema": "proofgate-corpus-v3/1",
+ "note": "Raw guard 3.0.0 results from scripts/corpus-scan-v3.py on 20 pinned real-world Soroban repo pairs. Classification of each finding (TP/FP) is manual and lives in docs/field-reports/real-scans-v3.md. exit_code 2 = scan failed (parse error).",
+ "tool": "guard",
+ "version": "guard 3.0.0",
+ "guard_sha256": "e31dab2cb637421fdeb6e800b9dc82ce3cb05adaaeb2b716571eb4ce3f2c5489",
+ "scan_platform": "win32",
+ "python": "3.11.9",
+ "repo_count": 20,
+ "results": [
+  {
+   "repo": "OpenZeppelin/stellar-contracts",
+   "url": "https://github.com/OpenZeppelin/stellar-contracts",
+   "pair_kind": "consecutive release tags (v0.8.0 -> v0.9.0-rc.1)",
+   "base_ref": "v0.8.0",
+   "cand_ref": "v0.9.0-rc.1",
+   "base_sha": "ddc327eb92d63709436da3a8455f641c2d5476c5",
+   "cand_sha": "1f88887cacd8b4788226db406dbee32527293858",
+   "base_date": "2026-10-20",
+   "cand_date": "2026-12-04",
+   "cand_subject": "Smart Accounts: add recipient guard policy (#1008)",
+   "changed_rs_files": [
+    "examples/confidential/permissioned-token/src/contract.rs",
+    "examples/confidential/permissioned-token/src/lib.rs",
+    "examples/confidential/permissioned-token/src/test.rs",
+    "examples/confidential/verifier/src/test.rs",
+    "examples/fee-forwarder-permissioned/src/test.rs",
+    "examples/fungible-capped/src/contract.rs",
+    "examples/fungible-governor-timelock/governor/src/governor.rs",
+    "examples/fungible-governor/governor/src/governor.rs",
+    "examples/fungible-vault/src/contract.rs",
+    "examples/multisig-smart-account/account/src/contract.rs",
+    "examples/multisig-smart-account/account/src/test.rs",
+    "examples/multisig-smart-account/factory/src/contract.rs",
+    "examples/multisig-smart-account/factory/src/test.rs",
+    "examples/multisig-smart-account/recipient-guard-policy/src/contract.rs",
+    "examples/multisig-smart-account/recipient-guard-policy/src/lib.rs",
+    "examples/multisig-smart-account/recipient-guard-policy/src/test.rs",
+    "examples/multisig-smart-account/social-recovery-policy/src/contract.rs",
+    "examples/multisig-smart-account/social-recovery-policy/src/lib.rs",
+    "examples/multisig-smart-account/social-recovery-policy/src/test.rs",
+    "examples/multisig-smart-account/spending-limit-policy/src/contract.rs",
+    "examples/rwa/token/src/contract.rs",
+    "examples/timelock-controller/src/contract.rs",
+    "examples/vesting-wallet/linear/src/contract.rs",
+    "examples/vesting-wallet/linear/src/lib.rs",
+    "examples/vesting-wallet/linear/src/test.rs",
+    "examples/vesting-wallet/monthly-steps/src/contract.rs",
+    "examples/vesting-wallet/monthly-steps/src/lib.rs",
+    "examples/vesting-wallet/monthly-steps/src/test.rs",
+    "packages/accounts/src/lib.rs",
+    "packages/accounts/src/policies/mod.rs",
+    "packages/accounts/src/policies/recipient_guard.rs",
+    "packages/accounts/src/policies/simple_threshold.rs",
+    "packages/accounts/src/policies/social_recovery.rs",
+    "packages/accounts/src/policies/spending_limit.rs",
+    "packages/accounts/src/policies/test/enforced_context.rs",
+    "packages/accounts/src/policies/test/mod.rs",
+    "packages/accounts/src/policies/test/recipient_guard.rs",
+    "packages/accounts/src/policies/test/simple_threshold.rs",
+    "packages/accounts/src/policies/test/social_recovery.rs",
+    "packages/accounts/src/policies/test/spending_limit.rs",
+    "packages/accounts/src/policies/test/weighted_threshold.rs",
+    "packages/accounts/src/policies/weighted_threshold.rs",
+    "packages/accounts/src/smart_account/test/auth_entries.rs",
+    "packages/accounts/src/testutils/mod.rs",
+    "packages/accounts/src/testutils/test.rs",
+    "packages/confidential/src/compliance/mod.rs",
+    "packages/confidential/src/compliance/storage.rs",
+    "packages/confidential/src/compliance/test/mod.rs",
+    "packages/confidential/src/compliance/test/permissioned.rs",
+    "packages/confidential/src/lib.rs",
+    "packages/confidential/src/storage.rs",
+    "packages/confidential/src/test.rs",
+    "packages/confidential/src/verifier/mod.rs",
+    "packages/confidential/src/verifier/test.rs",
+    "packages/contract-utils/src/math/i256_fixed_point.rs",
+    "packages/fee-abstraction/src/lib.rs",
+    "packages/fee-abstraction/src/storage.rs",
+    "packages/fee-abstraction/src/test.rs",
+    "packages/finance/src/lib.rs",
+    "packages/finance/src/vesting/mod.rs",
+    "packages/finance/src/vesting/storage.rs",
+    "packages/finance/src/vesting/test.rs",
+    "packages/governance/src/governor/mod.rs",
+    "packages/governance/src/governor/queries/mod.rs",
+    "packages/governance/src/governor/queries/storage.rs",
+    "packages/governance/src/governor/queries/test.rs",
+    "packages/governance/src/governor/settings/mod.rs",
+    "packages/governance/src/governor/settings/storage.rs",
+    "packages/governance/src/governor/settings/test.rs",
+    "packages/governance/src/governor/storage.rs",
+    "packages/governance/src/governor/test.rs",
+    "packages/governance/src/votes/mod.rs",
+    "packages/governance/src/votes/storage.rs",
+    "packages/governance/src/votes/test.rs",
+    "packages/tokens/src/fungible/extensions/capped/mod.rs",
+    "packages/tokens/src/fungible/extensions/capped/storage.rs",
+    "packages/tokens/src/fungible/extensions/combinations/mod.rs",
+    "packages/tokens/src/fungible/extensions/combinations/test.rs",
+    "packages/tokens/src/fungible/extensions/total_supply/mod.rs",
+    "packages/tokens/src/fungible/extensions/votes/storage.rs",
+    "packages/tokens/src/fungible/mod.rs",
+    "packages/tokens/src/fungible/overrides.rs",
+    "packages/tokens/src/non_fungible/extensions/combinations/mod.rs",
+    "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+    "packages/tokens/src/non_fungible/extensions/enumerable/mod.rs",
+    "packages/tokens/src/non_fungible/extensions/royalties/storage.rs",
+    "packages/tokens/src/non_fungible/extensions/royalties/test.rs",
+    "packages/tokens/src/non_fungible/extensions/votes/storage.rs",
+    "packages/tokens/src/non_fungible/mod.rs",
+    "packages/tokens/src/non_fungible/storage.rs",
+    "packages/tokens/src/non_fungible/test.rs",
+    "packages/tokens/src/rwa/compliance/modules/initial_lockup_period/mod.rs",
+    "packages/tokens/src/rwa/compliance/modules/initial_lockup_period/storage.rs",
+    "packages/tokens/src/rwa/compliance/modules/initial_lockup_period/test.rs",
+    "packages/tokens/src/rwa/compliance/modules/max_balance/storage.rs",
+    "packages/tokens/src/rwa/compliance/modules/max_balance/test.rs",
+    "packages/tokens/src/rwa/extensions/doc_manager/mod.rs",
+    "packages/tokens/src/rwa/extensions/doc_manager/storage.rs",
+    "packages/tokens/src/rwa/extensions/doc_manager/test.rs",
+    "packages/tokens/src/rwa/mod.rs",
+    "packages/tokens/src/rwa/storage.rs",
+    "packages/tokens/src/rwa/test.rs",
+    "packages/tokens/src/vault/mod.rs",
+    "packages/tokens/src/vault/storage.rs",
+    "packages/tokens/src/vault/test.rs",
+    "test-utils/src/lib.rs",
+    "test-utils/src/test.rs"
+   ],
+   "exit_code": 1,
+   "ok": true,
+   "verdict": "fail",
+   "summary": {
+    "high": 12,
+    "medium": 155,
+    "low": 0,
+    "files_scanned": 304
+   },
+   "report_digest": "3fad040bd106166bb2e37022b0fee75b901a3ebde9f1e39db322e7123140cd6a",
+   "findings": [
+    {
+     "id": "upgrade-unprotected-1",
+     "rule": "upgrade-unprotected",
+     "severity": "high",
+     "file": "packages/contract-utils/src/upgradeable/storage.rs",
+     "line": 54,
+     "function": "upgrade",
+     "message": "`upgrade` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract"
+    },
+    {
+     "id": "entrypoint-signature-changed-1",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "examples/multisig-smart-account/factory/src/contract.rs",
+     "line": 43,
+     "function": "predict_address",
+     "message": "`predict_address` takes 4 parameters in the baseline and 5 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-2",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "examples/multisig-smart-account/factory/src/contract.rs",
+     "line": 59,
+     "function": "deploy",
+     "message": "`deploy` takes 4 parameters in the baseline and 5 in the candidate"
+    },
+    {
+     "id": "enum-variant-drift-1",
+     "rule": "enum-variant-drift",
+     "severity": "medium",
+     "file": "packages/accounts/src/policies/spending_limit.rs",
+     "line": 166,
+     "message": "enum `SpendingLimitError` changed from [SmartAccountNotInstalled, SpendingLimitExceeded, InvalidLimitOrPeriod, NotAllowed, HistoryCapacityExceeded, AlreadyInstalled, LessThanZero, OnlyCallContractAllowed] to [SmartAccountNotInstalled, SpendingLimitExceeded, InvalidLimitOrPeriod, NotAllowed, AlreadyInstalled, LessThanZero, OnlyCallContractAllowed, MathOverflow]; stored discriminants no longer line up"
+    },
+    {
+     "id": "entrypoint-removed-1",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/mod.rs",
+     "line": 1100,
+     "function": "emit_quorum_changed",
+     "message": "public entry point `emit_quorum_changed` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-2",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 112,
+     "function": "get_name",
+     "message": "public entry point `get_name` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-3",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 128,
+     "function": "get_version",
+     "message": "public entry point `get_version` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-4",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 145,
+     "function": "get_proposal_threshold",
+     "message": "public entry point `get_proposal_threshold` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-5",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 162,
+     "function": "get_voting_delay",
+     "message": "public entry point `get_voting_delay` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-6",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 179,
+     "function": "get_voting_period",
+     "message": "public entry point `get_voting_period` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-7",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 197,
+     "function": "get_proposal_core",
+     "message": "public entry point `get_proposal_core` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-8",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 224,
+     "function": "get_proposal_state",
+     "message": "public entry point `get_proposal_state` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-9",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 240,
+     "function": "get_proposal_snapshot",
+     "message": "public entry point `get_proposal_snapshot` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-10",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 256,
+     "function": "get_proposal_deadline",
+     "message": "public entry point `get_proposal_deadline` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-11",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 272,
+     "function": "get_proposal_proposer",
+     "message": "public entry point `get_proposal_proposer` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-12",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 287,
+     "function": "get_token_contract",
+     "message": "public entry point `get_token_contract` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-13",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 313,
+     "function": "set_name",
+     "message": "public entry point `set_name` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-14",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 334,
+     "function": "set_version",
+     "message": "public entry point `set_version` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-15",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 356,
+     "function": "set_proposal_threshold",
+     "message": "public entry point `set_proposal_threshold` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-16",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 379,
+     "function": "set_voting_delay",
+     "message": "public entry point `set_voting_delay` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-17",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 414,
+     "function": "set_voting_period",
+     "message": "public entry point `set_voting_period` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-18",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 444,
+     "function": "set_token_contract",
+     "message": "public entry point `set_token_contract` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-signature-changed-3",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 83,
+     "function": "propose",
+     "message": "`propose` takes 6 parameters in the baseline and 7 in the candidate"
+    },
+    {
+     "id": "entrypoint-type-changed-1",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 385,
+     "function": "execute",
+     "message": "`execute` parameter types changed from `(&Env, Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>, &BytesN<32>, bool, u128)` to `(&Env, Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>, &BytesN<32>, bool, ProposalState)`"
+    },
+    {
+     "id": "entrypoint-type-changed-2",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 327,
+     "function": "queue",
+     "message": "`queue` parameter types changed from `(&Env, Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>, &BytesN<32>, u32, u128)` to `(&Env, Vec<Address>, Vec<Symbol>, Vec<Vec<Val>>, &BytesN<32>, u32, ProposalState)`"
+    },
+    {
+     "id": "entrypoint-removed-19",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 789,
+     "function": "hash_proposal",
+     "message": "public entry point `hash_proposal` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-20",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 822,
+     "function": "check_proposal_state",
+     "message": "public entry point `check_proposal_state` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-21",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 934,
+     "function": "counting_mode",
+     "message": "public entry point `counting_mode` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-22",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 945,
+     "function": "has_voted",
+     "message": "public entry point `has_voted` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-23",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 971,
+     "function": "get_quorum",
+     "message": "public entry point `get_quorum` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-24",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 1036,
+     "function": "quorum_reached",
+     "message": "public entry point `quorum_reached` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-25",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 1054,
+     "function": "tally_succeeded",
+     "message": "public entry point `tally_succeeded` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-26",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 1075,
+     "function": "get_proposal_vote_counts",
+     "message": "public entry point `get_proposal_vote_counts` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-27",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 1109,
+     "function": "set_quorum",
+     "message": "public entry point `set_quorum` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-type-changed-3",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "packages/governance/src/governor/storage.rs",
+     "line": 195,
+     "function": "cast_vote",
+     "message": "`cast_vote` parameter types changed from `(&Env, &BytesN<32>, u32, &String, &Address, u128)` to `(&Env, &BytesN<32>, u32, &String, &Address, ProposalState)`"
+    },
+    {
+     "id": "enum-variant-drift-2",
+     "rule": "enum-variant-drift",
+     "severity": "medium",
+     "file": "packages/governance/src/votes/storage.rs",
+     "line": 58,
+     "message": "enum `VotesStorageKey` changed from [Delegatee, NumCheckpoints, DelegateCheckpoint, NumTotalSupplyCheckpoints, TotalSupplyCheckpoint, VotingUnits] to [Delegatee, NumCheckpoints, DelegateCheckpointChunk, NumTotalSupplyCheckpoints, TotalSupplyCheckpointChunk, VotingUnits]; stored discriminants no longer line up"
+    },
+    {
+     "id": "entrypoint-visibility-changed-1",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/allowlist/storage.rs",
+     "line": 22,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-2",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/allowlist/storage.rs",
+     "line": 26,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-3",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/allowlist/storage.rs",
+     "line": 30,
+     "function": "approve",
+     "message": "`approve` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-4",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/allowlist/storage.rs",
+     "line": 46,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-5",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/allowlist/storage.rs",
+     "line": 36,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-6",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/allowlist/storage.rs",
+     "line": 40,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-7",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/blocklist/storage.rs",
+     "line": 22,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-8",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/blocklist/storage.rs",
+     "line": 26,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-9",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/blocklist/storage.rs",
+     "line": 30,
+     "function": "approve",
+     "message": "`approve` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-10",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/blocklist/storage.rs",
+     "line": 46,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-11",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/blocklist/storage.rs",
+     "line": 36,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-12",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/blocklist/storage.rs",
+     "line": 40,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-13",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/capped/storage.rs",
+     "line": 63,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-14",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/capped/storage.rs",
+     "line": 53,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-15",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/capped/storage.rs",
+     "line": 57,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-16",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 31,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-17",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 35,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-18",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 39,
+     "function": "approve",
+     "message": "`approve` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-19",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-20",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-21",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-22",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 31,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-23",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 35,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-24",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-25",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-26",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-27",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 31,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-28",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 35,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-29",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-30",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-31",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-32",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 31,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-33",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 35,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-34",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-35",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-36",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-37",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-38",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-39",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-40",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-41",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-42",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-43",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-44",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-45",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-46",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-47",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-48",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-49",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-50",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-51",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-52",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 55,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-53",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 45,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-54",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/combinations/storage.rs",
+     "line": 49,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-55",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/total_supply/storage.rs",
+     "line": 40,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-56",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/total_supply/storage.rs",
+     "line": 30,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-57",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/total_supply/storage.rs",
+     "line": 34,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-58",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/total_supply/storage.rs",
+     "line": 40,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-59",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/votes/storage.rs",
+     "line": 18,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-60",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/votes/storage.rs",
+     "line": 22,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-61",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/votes/storage.rs",
+     "line": 38,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-62",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/votes/storage.rs",
+     "line": 28,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-63",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/fungible/extensions/votes/storage.rs",
+     "line": 32,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-64",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 56,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-65",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 50,
+     "function": "mint_with_id",
+     "message": "`mint_with_id` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-66",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 25,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-67",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 29,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-68",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 35,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-69",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 39,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-70",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 153,
+     "function": "mint_range",
+     "message": "`mint_range` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-71",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 25,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-72",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 29,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-73",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 35,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-74",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/combinations/storage.rs",
+     "line": 39,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-75",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 30,
+     "function": "owner_of",
+     "message": "`owner_of` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-76",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 38,
+     "function": "get_approved",
+     "message": "`get_approved` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-77",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 34,
+     "function": "token_uri",
+     "message": "`token_uri` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-78",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 77,
+     "function": "mint_range",
+     "message": "`mint_range` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-1",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 62,
+     "function": "burn",
+     "message": "`burn` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-79",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 62,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-2",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 66,
+     "function": "burn_from",
+     "message": "`burn_from` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-80",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 66,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-3",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 42,
+     "function": "transfer",
+     "message": "`transfer` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-81",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 42,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-4",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 46,
+     "function": "transfer_from",
+     "message": "`transfer_from` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-82",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 46,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-5",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 50,
+     "function": "approve",
+     "message": "`approve` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-83",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/consecutive/storage.rs",
+     "line": 50,
+     "function": "approve",
+     "message": "`approve` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-84",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/enumerable/storage.rs",
+     "line": 54,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-85",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/enumerable/storage.rs",
+     "line": 48,
+     "function": "mint_with_id",
+     "message": "`mint_with_id` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-86",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/enumerable/storage.rs",
+     "line": 34,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-87",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/enumerable/storage.rs",
+     "line": 38,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-88",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/enumerable/storage.rs",
+     "line": 24,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-89",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/enumerable/storage.rs",
+     "line": 28,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-90",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/votes/storage.rs",
+     "line": 19,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-91",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/votes/storage.rs",
+     "line": 23,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-92",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/votes/storage.rs",
+     "line": 44,
+     "function": "mint_with_id",
+     "message": "`mint_with_id` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-93",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/votes/storage.rs",
+     "line": 50,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-94",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/votes/storage.rs",
+     "line": 29,
+     "function": "burn",
+     "message": "`burn` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-95",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/non_fungible/extensions/votes/storage.rs",
+     "line": 33,
+     "function": "burn_from",
+     "message": "`burn_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-96",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/rwa/storage.rs",
+     "line": 73,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-97",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/rwa/storage.rs",
+     "line": 73,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-6",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/rwa/storage.rs",
+     "line": 57,
+     "function": "transfer",
+     "message": "`transfer` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-98",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/rwa/storage.rs",
+     "line": 57,
+     "function": "transfer",
+     "message": "`transfer` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-7",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/rwa/storage.rs",
+     "line": 61,
+     "function": "transfer_from",
+     "message": "`transfer_from` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-99",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/rwa/storage.rs",
+     "line": 61,
+     "function": "transfer_from",
+     "message": "`transfer_from` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-100",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 87,
+     "function": "max_mint",
+     "message": "`max_mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-101",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 75,
+     "function": "max_deposit",
+     "message": "`max_deposit` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-102",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 83,
+     "function": "deposit",
+     "message": "`deposit` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-103",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 95,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-104",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 59,
+     "function": "query_asset",
+     "message": "`query_asset` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-105",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 63,
+     "function": "total_assets",
+     "message": "`total_assets` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-106",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 67,
+     "function": "convert_to_shares",
+     "message": "`convert_to_shares` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-107",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 71,
+     "function": "convert_to_assets",
+     "message": "`convert_to_assets` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-108",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 75,
+     "function": "max_deposit",
+     "message": "`max_deposit` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-109",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 79,
+     "function": "preview_deposit",
+     "message": "`preview_deposit` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-110",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 87,
+     "function": "max_mint",
+     "message": "`max_mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-111",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 91,
+     "function": "preview_mint",
+     "message": "`preview_mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-112",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 99,
+     "function": "max_withdraw",
+     "message": "`max_withdraw` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-113",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 103,
+     "function": "preview_withdraw",
+     "message": "`preview_withdraw` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-114",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 117,
+     "function": "max_redeem",
+     "message": "`max_redeem` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-115",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 121,
+     "function": "preview_redeem",
+     "message": "`preview_redeem` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-8",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 83,
+     "function": "deposit",
+     "message": "`deposit` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-116",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 83,
+     "function": "deposit",
+     "message": "`deposit` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-9",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 95,
+     "function": "mint",
+     "message": "`mint` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-117",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 95,
+     "function": "mint",
+     "message": "`mint` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-10",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 107,
+     "function": "withdraw",
+     "message": "`withdraw` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-118",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 107,
+     "function": "withdraw",
+     "message": "`withdraw` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "auth-removed-11",
+     "rule": "auth-removed",
+     "severity": "high",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 125,
+     "function": "redeem",
+     "message": "`redeem` required authorisation in the baseline and no longer does"
+    },
+    {
+     "id": "entrypoint-visibility-changed-119",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 125,
+     "function": "redeem",
+     "message": "`redeem` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-visibility-changed-120",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "packages/tokens/src/vault/storage.rs",
+     "line": 21,
+     "function": "decimals",
+     "message": "`decimals` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    }
+   ],
+   "finding_count": 167,
+   "rules": {
+    "auth-removed": 11,
+    "entrypoint-removed": 27,
+    "entrypoint-signature-changed": 3,
+    "entrypoint-type-changed": 3,
+    "entrypoint-visibility-changed": 120,
+    "enum-variant-drift": 2,
+    "upgrade-unprotected": 1
+   }
+  },
+  {
+   "repo": "blend-capital/blend-contracts-v2",
+   "url": "https://github.com/blend-capital/blend-contracts-v2",
+   "pair_kind": "real merge commit PR #52 (auction-entry-max) vs first parent",
+   "base_ref": "c19abee^",
+   "cand_ref": "c19abee",
+   "base_sha": "b1ad8e75071d1ccc92953b1e5c0bcaf6fc2bd828",
+   "cand_sha": "c19abee5b9be4f49e0cda9057e87d343e5dcc095",
+   "base_date": "2025-04-10",
+   "cand_date": "2025-04-14",
+   "cand_subject": "Merge pull request #52 from blend-capital/auction-entry-max",
+   "changed_rs_files": [
+    "backstop/src/backstop/deposit.rs",
+    "backstop/src/backstop/pool.rs",
+    "backstop/src/backstop/withdrawal.rs",
+    "pool/src/auctions/backstop_interest_auction.rs",
+    "pool/src/auctions/bad_debt_auction.rs",
+    "pool/src/contract.rs",
+    "pool/src/pool/actions.rs",
+    "pool/src/pool/reserve.rs",
+    "pool/src/pool/submit.rs",
+    "pool/src/storage.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 6,
+    "low": 0,
+    "files_scanned": 77
+   },
+   "report_digest": "fd4f68397e15a26a25c45994f12ce885878d627cfa7c06329efdeae628ca940a",
+   "findings": [
+    {
+     "id": "entrypoint-signature-changed-1",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-2",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-3",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-4",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-5",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-6",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    }
+   ],
+   "finding_count": 6,
+   "rules": {
+    "entrypoint-signature-changed": 6
+   }
+  },
+  {
+   "repo": "blend-capital/blend-contracts",
+   "url": "https://github.com/blend-capital/blend-contracts",
+   "pair_kind": "real merge commit PR #225 (map-env-bug) vs first parent",
+   "base_ref": "1c1daba^1",
+   "cand_ref": "1c1daba",
+   "base_sha": "454b47d96e0cfbeefe992b9e4c5e9a69d6def11e",
+   "cand_sha": "1c1dabab2a6a71f6354d6d59f4307b99760ef3eb",
+   "base_date": "2024-04-30",
+   "cand_date": "2024-05-01",
+   "cand_subject": "Merge pull request #225 from blend-capital/map-env-bug",
+   "changed_rs_files": [
+    "backstop/src/backstop/pool.rs",
+    "backstop/src/contract.rs",
+    "backstop/src/dependencies/mod.rs",
+    "backstop/src/emissions/claim.rs",
+    "backstop/src/storage.rs",
+    "backstop/src/testutils.rs",
+    "blend-contract-sdk/src/testutils.rs",
+    "emitter/src/contract.rs",
+    "emitter/src/emitter.rs",
+    "pool/src/dependencies/mod.rs",
+    "pool/src/testutils.rs",
+    "test-suites/src/liquidity_pool.rs",
+    "test-suites/src/setup.rs",
+    "test-suites/src/test_fixture.rs",
+    "test-suites/tests/test_backstop.rs",
+    "test-suites/tests/test_emitter.rs",
+    "test-suites/tests/test_wasm_happy_path.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 9,
+    "low": 0,
+    "files_scanned": 79
+   },
+   "report_digest": "d3b3bf0a9555b4f4334810e4f08defd7c0c60f620e9125b2b78d94f1e1e03be0",
+   "findings": [
+    {
+     "id": "entrypoint-type-changed-1",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "backstop/src/storage.rs",
+     "line": 468,
+     "function": "get_drop_list",
+     "message": "`get_drop_list` return type changed from `Map<Address,i128>` to `Vec<(Address,i128)>`"
+    },
+    {
+     "id": "entrypoint-type-changed-2",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "backstop/src/storage.rs",
+     "line": 479,
+     "function": "set_drop_list",
+     "message": "`set_drop_list` parameter types changed from `(&Env, &Map<Address,i128>)` to `(&Env, &Vec<(Address,i128)>)`"
+    },
+    {
+     "id": "entrypoint-type-changed-3",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "emitter/src/emitter.rs",
+     "line": 21,
+     "function": "execute_drop",
+     "message": "`execute_drop` parameter types changed from `(&Env, &Map<Address,i128>)` to `(&Env, &Vec<(Address,i128)>)`"
+    },
+    {
+     "id": "entrypoint-signature-changed-1",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-2",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-3",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-4",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-5",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-6",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "test-suites/fuzz/lib.rs",
+     "line": 111,
+     "function": "run",
+     "message": "`run` takes 3 parameters in the baseline and 2 in the candidate"
+    }
+   ],
+   "finding_count": 9,
+   "rules": {
+    "entrypoint-signature-changed": 6,
+    "entrypoint-type-changed": 3
+   }
+  },
+  {
+   "repo": "soroswap/core",
+   "url": "https://github.com/soroswap/core",
+   "pair_kind": "real commit add_get_reserves_with_pair vs parent",
+   "base_ref": "fdc28f6^",
+   "cand_ref": "fdc28f6",
+   "base_sha": "25e757428db43e04408c325add39582077bf8c85",
+   "cand_sha": "fdc28f6b0d422263ba509b2ebbc573ac1b897aec",
+   "base_date": "2024-12-17",
+   "cand_date": "2024-12-18",
+   "cand_subject": "add_get_reserves_with_pair",
+   "changed_rs_files": [
+    "contracts/library/src/lib.rs",
+    "contracts/library/src/quotes.rs",
+    "contracts/library/src/reserves.rs",
+    "contracts/library/src/test/get.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 4,
+    "low": 0,
+    "files_scanned": 69
+   },
+   "report_digest": "c0f21ea670e292eac202d4ccd23daaae403d36d43532d335d393a956a1d3ae5d",
+   "findings": [
+    {
+     "id": "entrypoint-removed-1",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "contracts/library/src/reserves.rs",
+     "line": 25,
+     "function": "get_reserves",
+     "message": "public entry point `get_reserves` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-type-changed-1",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "contracts/pair/src/test/unused_files/helpers.rs",
+     "line": 52,
+     "function": "from",
+     "message": "`from` return type changed from `SoroswapClient<'a,PairClient<'a>>` to `SoroswapClient<'a,TokenClient<'a>>`"
+    },
+    {
+     "id": "entrypoint-signature-changed-1",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "contracts/pair/src/test/unused_files/helpers.rs",
+     "line": 52,
+     "function": "from",
+     "message": "`from` takes 1 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-visibility-changed-1",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "contracts/pair/src/test/unused_files/helpers.rs",
+     "line": 204,
+     "function": "address",
+     "message": "`address` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    }
+   ],
+   "finding_count": 4,
+   "rules": {
+    "entrypoint-removed": 1,
+    "entrypoint-signature-changed": 1,
+    "entrypoint-type-changed": 1,
+    "entrypoint-visibility-changed": 1
+   }
+  },
+  {
+   "repo": "stellar/soroban-examples",
+   "url": "https://github.com/stellar/soroban-examples",
+   "pair_kind": "consecutive release tags (v22.0.1 -> v23.0.0)",
+   "base_ref": "v22.0.1",
+   "cand_ref": "v23.0.0",
+   "base_sha": "7da05b2dd50e88f25eb7f865c279709c0cbf9cd8",
+   "cand_sha": "b46f4e0c9dccc9e51980b559915f52d8b94e9236",
+   "base_date": "2024-12-07",
+   "cand_date": "2025-09-05",
+   "cand_subject": "Update examples to use SDK v23. (#380)",
+   "changed_rs_files": [
+    "account/src/test.rs",
+    "atomic_multiswap/src/lib.rs",
+    "atomic_multiswap/src/test.rs",
+    "atomic_swap/src/test.rs",
+    "bls_signature/src/test.rs",
+    "cross_contract/contract_b/src/lib.rs",
+    "deployer/deployer/src/test.rs",
+    "eth_abi/src/lib.rs",
+    "events/src/lib.rs",
+    "events/src/test.rs",
+    "fuzzing/fuzz/fuzz_targets/fuzz_target_1.rs",
+    "fuzzing/fuzz/fuzz_targets/fuzz_target_2.rs",
+    "fuzzing/src/proptest.rs",
+    "groth16_verifier/src/lib.rs",
+    "groth16_verifier/src/test.rs",
+    "import_ark_bn254/src/lib.rs",
+    "import_ark_bn254/src/test.rs",
+    "increment_with_fuzz/fuzz/fuzz_targets/fuzz_target_1.rs",
+    "increment_with_fuzz/src/lib.rs",
+    "increment_with_fuzz/src/test.rs",
+    "increment_with_pause/src/lib.rs",
+    "increment_with_pause/src/test_mock.rs",
+    "increment_with_pause/src/test_real.rs",
+    "liquidity_pool/src/lib.rs",
+    "liquidity_pool/src/test.rs",
+    "liquidity_pool/src/token.rs",
+    "logging/src/test.rs",
+    "multisig_1_of_n_account/contract/src/lib.rs",
+    "multisig_1_of_n_account/contract/src/test.rs",
+    "multisig_1_of_n_account/stellar-cli-sign-auth-ed25519/src/main.rs",
+    "other_custom_types/src/lib.rs",
+    "pause/src/lib.rs",
+    "pause/src/test.rs",
+    "simple_account/src/test.rs",
+    "token/src/contract.rs",
+    "ttl/src/test.rs",
+    "upgradeable_contract/old_contract/src/test.rs"
+   ],
+   "exit_code": 1,
+   "ok": true,
+   "verdict": "fail",
+   "summary": {
+    "high": 6,
+    "medium": 2,
+    "low": 0,
+    "files_scanned": 51
+   },
+   "report_digest": "1e41b15bcc43e29986207af3be82fbd597e9b8260f359551329db9218f501d0a",
+   "findings": [
+    {
+     "id": "entrypoint-removed-1",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "liquidity_pool/src/lib.rs",
+     "line": 178,
+     "function": "share_id",
+     "message": "public entry point `share_id` was removed; every existing caller breaks"
+    },
+    {
+     "id": "storage-key-drift-1",
+     "rule": "storage-key-drift",
+     "severity": "high",
+     "file": "liquidity_pool/src/lib.rs",
+     "line": 10,
+     "message": "enum `DataKey` changed from [TokenA, TokenB, TokenShare, TotalShares, ReserveA, ReserveB] to [TokenA, TokenB, TotalShares, ReserveA, ReserveB, Shares]; stored discriminants no longer line up"
+    },
+    {
+     "id": "storage-key-type-changed-1",
+     "rule": "storage-key-type-changed",
+     "severity": "high",
+     "file": "liquidity_pool/src/lib.rs",
+     "line": 10,
+     "message": "`DataKey::TokenA` changed payload shape from `TokenA=0` to `TokenA`; stored values under this key may no longer decode"
+    },
+    {
+     "id": "storage-key-type-changed-2",
+     "rule": "storage-key-type-changed",
+     "severity": "high",
+     "file": "liquidity_pool/src/lib.rs",
+     "line": 10,
+     "message": "`DataKey::TokenB` changed payload shape from `TokenB=1` to `TokenB`; stored values under this key may no longer decode"
+    },
+    {
+     "id": "storage-key-type-changed-3",
+     "rule": "storage-key-type-changed",
+     "severity": "high",
+     "file": "liquidity_pool/src/lib.rs",
+     "line": 10,
+     "message": "`DataKey::TotalShares` changed payload shape from `TotalShares=3` to `TotalShares`; stored values under this key may no longer decode"
+    },
+    {
+     "id": "storage-key-type-changed-4",
+     "rule": "storage-key-type-changed",
+     "severity": "high",
+     "file": "liquidity_pool/src/lib.rs",
+     "line": 10,
+     "message": "`DataKey::ReserveA` changed payload shape from `ReserveA=4` to `ReserveA`; stored values under this key may no longer decode"
+    },
+    {
+     "id": "storage-key-type-changed-5",
+     "rule": "storage-key-type-changed",
+     "severity": "high",
+     "file": "liquidity_pool/src/lib.rs",
+     "line": 10,
+     "message": "`DataKey::ReserveB` changed payload shape from `ReserveB=5` to `ReserveB`; stored values under this key may no longer decode"
+    },
+    {
+     "id": "entrypoint-removed-2",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "liquidity_pool/src/token.rs",
+     "line": 8,
+     "function": "create_share_token",
+     "message": "public entry point `create_share_token` exists in the baseline but its file is gone in the candidate"
+    }
+   ],
+   "finding_count": 8,
+   "rules": {
+    "entrypoint-removed": 2,
+    "storage-key-drift": 1,
+    "storage-key-type-changed": 5
+   }
+  },
+  {
+   "repo": "stellar/soroban-example-dapp",
+   "url": "https://github.com/stellar/soroban-example-dapp",
+   "pair_kind": "real commit preview-11 build update vs parent",
+   "base_ref": "ceb40b8^",
+   "cand_ref": "ceb40b8",
+   "base_sha": "254a8dffc87d4aaf2630ac9f0172a2ea6ae4aea0",
+   "cand_sha": "ceb40b88b8b5c59b288e78996afcfd08fe22f56c",
+   "base_date": "2023-09-19",
+   "cand_date": "2023-09-20",
+   "cand_subject": "build: update for preview 11",
+   "changed_rs_files": [
+    "contracts/abundance/src/allowance.rs",
+    "contracts/abundance/src/balance.rs",
+    "contracts/abundance/src/contract.rs",
+    "contracts/abundance/src/event.rs",
+    "contracts/abundance/src/lib.rs",
+    "contracts/abundance/src/metadata.rs",
+    "contracts/abundance/src/storage_types.rs",
+    "contracts/abundance/src/test.rs",
+    "contracts/crowdfund/src/test.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 2,
+    "low": 0,
+    "files_scanned": 10
+   },
+   "report_digest": "2902d515c6704cdf00528153ce7d4268ef5755462519380ecf6a988254196965",
+   "findings": [
+    {
+     "id": "entrypoint-removed-1",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "contracts/abundance/src/balance.rs",
+     "line": 39,
+     "function": "is_authorized",
+     "message": "public entry point `is_authorized` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-2",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "contracts/abundance/src/balance.rs",
+     "line": 48,
+     "function": "write_authorization",
+     "message": "public entry point `write_authorization` was removed; every existing caller breaks"
+    }
+   ],
+   "finding_count": 2,
+   "rules": {
+    "entrypoint-removed": 2
+   }
+  },
+  {
+   "repo": "Trustless-Work/trustlesswork-smart-contract-stellar",
+   "url": "https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar",
+   "pair_kind": "real security fix (freeze milestone status) vs parent",
+   "base_ref": "22a0b23^",
+   "cand_ref": "22a0b23",
+   "base_sha": "28ab698967578c862939235d8a135432d9e103df",
+   "cand_sha": "22a0b23f71f7e716ca8e1cc20aaf645566641aab",
+   "base_date": "2026-06-18",
+   "cand_date": "2026-09-15",
+   "cand_subject": "fix: freeze milestone status changes once escrow is released or resolved",
+   "changed_rs_files": [
+    "contracts/escrow/src/core/validators/milestone.rs",
+    "contracts/escrow/src/tests/milestone.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "files_scanned": 15
+   },
+   "report_digest": "b3e0b7bc38f9788a1f436dbe91209eeed0abf98b83df7eb78ef9de122c965725",
+   "findings": [],
+   "finding_count": 0,
+   "rules": {}
+  },
+  {
+   "repo": "script3/soroban-governor",
+   "url": "https://github.com/script3/soroban-governor",
+   "pair_kind": "consecutive release tags (v1.1.0 -> v1.1.1)",
+   "base_ref": "v1.1.0",
+   "cand_ref": "v1.1.1",
+   "base_sha": "3bc8edada92c9e09083a8df919d0727d88944e40",
+   "cand_sha": "a2ac6de81055be5bd13e31f922c9546309bfdb8a",
+   "base_date": "2024-06-18",
+   "cand_date": "2024-07-09",
+   "cand_subject": "Merge pull request #30 from script3/add-audit",
+   "changed_rs_files": [
+    "contracts/governor/src/vote_count.rs"
+   ],
+   "exit_code": 1,
+   "ok": true,
+   "verdict": "fail",
+   "summary": {
+    "high": 1,
+    "medium": 0,
+    "low": 0,
+    "files_scanned": 29
+   },
+   "report_digest": "4fa6b6b81ce47a254f2e170b90f273926b27a152fb4ae6be87e7c0285d5539d2",
+   "findings": [
+    {
+     "id": "upgrade-unprotected-1",
+     "rule": "upgrade-unprotected",
+     "severity": "high",
+     "file": "contracts/governor/src/proposal_config.rs",
+     "line": 41,
+     "function": "execute",
+     "message": "`execute` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract"
+    }
+   ],
+   "finding_count": 1,
+   "rules": {
+    "upgrade-unprotected": 1
+   }
+  },
+  {
+   "repo": "axelarnetwork/axelar-amplifier-stellar",
+   "url": "https://github.com/axelarnetwork/axelar-amplifier-stellar",
+   "pair_kind": "real feature commit (add transfer_mintership, C2) vs parent",
+   "base_ref": "213994e^",
+   "cand_ref": "213994e",
+   "base_sha": "de56e8624271ea3c8c6b7b6f7da2cc79a2e33100",
+   "cand_sha": "213994e083f2c8148fba0f57d9dae6a971caaab4",
+   "base_date": "2026-10-06",
+   "cand_date": "2026-10-06",
+   "cand_subject": "feat(interchain-token-service): add transfer_mintership (C2)",
+   "changed_rs_files": [
+    "contracts/stellar-interchain-token-service/src/contract.rs",
+    "contracts/stellar-interchain-token-service/src/error.rs",
+    "contracts/stellar-interchain-token-service/src/interface.rs",
+    "contracts/stellar-interchain-token-service/src/tests/mod.rs",
+    "contracts/stellar-interchain-token-service/src/tests/transfer_mintership.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "files_scanned": 94
+   },
+   "report_digest": "fad94ddbc027816d1b0b5f8077d1bb999af90179a78b07966fa3aa340163cf6f",
+   "findings": [],
+   "finding_count": 0,
+   "rules": {}
+  },
+  {
+   "repo": "Stellar-Sentinel/sentinel-contracts",
+   "url": "https://github.com/Stellar-Sentinel/sentinel-contracts",
+   "pair_kind": "real merge commit (contracts PR #191) vs first parent",
+   "base_ref": "60d5116^1",
+   "cand_ref": "60d5116",
+   "base_sha": "60eae202e700589e902088054cf0d0ea7b20043a",
+   "cand_sha": "60d51161b34c69165031a0d418c7de69c3d7e9f1",
+   "base_date": "2026-11-23",
+   "cand_date": "2026-11-23",
+   "cand_subject": "merge: integrate contracts PR #191",
+   "changed_rs_files": [
+    "src/lib.rs",
+    "src/test.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "files_scanned": 1
+   },
+   "report_digest": "554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1",
+   "findings": [],
+   "finding_count": 0,
+   "rules": {}
+  },
+  {
+   "repo": "Stellar-Kolo/kolo-contracts",
+   "url": "https://github.com/Stellar-Kolo/kolo-contracts",
+   "pair_kind": "real feature commit (partial payouts) vs parent",
+   "base_ref": "87acbc3^",
+   "cand_ref": "87acbc3",
+   "base_sha": "89e549542224c6dff165628f04e6a93d5ec09aaa",
+   "cand_sha": "87acbc384795267ec4a3dac1e9d3754c2d42d4fb",
+   "base_date": "2026-11-04",
+   "cand_date": "2026-11-05",
+   "cand_subject": "feat: support partial payouts in payout()",
+   "changed_rs_files": [
+    "contracts/src/lib.rs",
+    "contracts/src/test.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 1,
+    "low": 0,
+    "files_scanned": 1
+   },
+   "report_digest": "2e36f6bb98085464d526ad37fe3e63d0d21d785a0aeb9aa252127bc833d6577a",
+   "findings": [
+    {
+     "id": "entrypoint-signature-changed-1",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "contracts/src/lib.rs",
+     "line": 419,
+     "function": "payout",
+     "message": "`payout` takes 2 parameters in the baseline and 3 in the candidate"
+    }
+   ],
+   "finding_count": 1,
+   "rules": {
+    "entrypoint-signature-changed": 1
+   }
+  },
+  {
+   "repo": "Stellar-tradehub/stellar-trade-contracts",
+   "url": "https://github.com/Stellar-tradehub/stellar-trade-contracts",
+   "pair_kind": "real commit (rebrand contracts as Stellar Trade) vs parent",
+   "base_ref": "fec1a7e^",
+   "cand_ref": "fec1a7e",
+   "base_sha": "2dcdff25c7d06fc1a3d9dcefd1d1dd93f8e8293d",
+   "cand_sha": "fec1a7e87ecb100c27aaea602f719f21747a2a03",
+   "base_date": "2026-08-31",
+   "cand_date": "2026-10-07",
+   "cand_subject": "chore: rebrand contracts as Stellar Trade",
+   "changed_rs_files": [
+    "cross_contract_invariants/src/lib.rs",
+    "leaderboard/src/lib.rs",
+    "leaderboard/src/tests.rs",
+    "prediction_market/src/lib.rs",
+    "prediction_market/src/tests.rs",
+    "referral_registry/src/tests.rs",
+    "stellar_trade_token/src/lib.rs",
+    "stellar_trade_token/src/tests.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 24,
+    "low": 0,
+    "files_scanned": 9
+   },
+   "report_digest": "ef6c1e450a717671e1726bfa50d65c6c8920a1ae8e78cbdd263edda05f08fd71",
+   "findings": [
+    {
+     "id": "entrypoint-removed-1",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 78,
+     "function": "initialize",
+     "message": "public entry point `initialize` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-2",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 103,
+     "function": "upgrade",
+     "message": "public entry point `upgrade` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-3",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 118,
+     "function": "interface_version",
+     "message": "public entry point `interface_version` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-4",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 127,
+     "function": "set_supply_cap",
+     "message": "public entry point `set_supply_cap` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-5",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 143,
+     "function": "get_supply_cap",
+     "message": "public entry point `get_supply_cap` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-6",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 153,
+     "function": "pause",
+     "message": "public entry point `pause` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-7",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 167,
+     "function": "unpause",
+     "message": "public entry point `unpause` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-8",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 180,
+     "function": "is_paused",
+     "message": "public entry point `is_paused` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-9",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 187,
+     "function": "set_minter",
+     "message": "public entry point `set_minter` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-10",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 229,
+     "function": "remove_minter",
+     "message": "public entry point `remove_minter` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-11",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 249,
+     "function": "set_paused",
+     "message": "public entry point `set_paused` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-12",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 262,
+     "function": "paused",
+     "message": "public entry point `paused` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-13",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 266,
+     "function": "get_authorized_minters",
+     "message": "public entry point `get_authorized_minters` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-14",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 292,
+     "function": "mint",
+     "message": "public entry point `mint` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-15",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 339,
+     "function": "transfer",
+     "message": "public entry point `transfer` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-16",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 360,
+     "function": "approve",
+     "message": "public entry point `approve` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-17",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 397,
+     "function": "allowance",
+     "message": "public entry point `allowance` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-18",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 413,
+     "function": "transfer_from",
+     "message": "public entry point `transfer_from` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-19",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 465,
+     "function": "burn",
+     "message": "public entry point `burn` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-20",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 490,
+     "function": "balance",
+     "message": "public entry point `balance` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-21",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 497,
+     "function": "total_supply",
+     "message": "public entry point `total_supply` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-22",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 504,
+     "function": "name",
+     "message": "public entry point `name` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-23",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 511,
+     "function": "symbol",
+     "message": "public entry point `symbol` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-24",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "pulse_token/src/lib.rs",
+     "line": 518,
+     "function": "decimals",
+     "message": "public entry point `decimals` exists in the baseline but its file is gone in the candidate"
+    }
+   ],
+   "finding_count": 24,
+   "rules": {
+    "entrypoint-removed": 24
+   }
+  },
+  {
+   "repo": "Meet-hybrid/soroban-forge",
+   "url": "https://github.com/Meet-hybrid/soroban-forge",
+   "pair_kind": "real feature commit (marketplace royalty delay) vs parent",
+   "base_ref": "8014435^",
+   "cand_ref": "8014435",
+   "base_sha": "ebd7d89b66c0742455ec6a571fb2182f624c2861",
+   "cand_sha": "80144350bc144d12fb01c3534e4b7466ce065d5a",
+   "base_date": "2026-12-24",
+   "cand_date": "2026-12-24",
+   "cand_subject": "feat(marketplace): add a delay before royalty increases take effect (#952)",
+   "changed_rs_files": [
+    "crates/marketplace-royalties/src/increase_delay.rs",
+    "crates/marketplace-royalties/src/lib.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 8,
+    "low": 0,
+    "files_scanned": 146
+   },
+   "report_digest": "7a0939d38aa113e02ee8c1084605ef4a3c36532de4a2f3fef49940ebac3f4287",
+   "findings": [
+    {
+     "id": "entrypoint-visibility-changed-1",
+     "rule": "entrypoint-visibility-changed",
+     "severity": "medium",
+     "file": "crates/cli/src/commands/deploy_check.rs",
+     "line": 93,
+     "function": "run",
+     "message": "`run` was a public entry point in the baseline and is no longer `pub`; callers can no longer invoke it"
+    },
+    {
+     "id": "entrypoint-signature-changed-1",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "crates/cli/src/commands/deploy_check.rs",
+     "line": 93,
+     "function": "run",
+     "message": "`run` takes 1 parameters in the baseline and 3 in the candidate"
+    },
+    {
+     "id": "entrypoint-type-changed-1",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "crates/cli/src/wizard.rs",
+     "line": 17,
+     "function": "all",
+     "message": "`all` return type changed from `[Self;4]` to `[Self;6]`"
+    },
+    {
+     "id": "entrypoint-signature-changed-2",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "crates/dao-governance/src/lifecycle_props.rs",
+     "line": 100,
+     "function": "new",
+     "message": "`new` takes 1 parameters in the baseline and 0 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-3",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "crates/escrow/src/lib.rs",
+     "line": 1929,
+     "function": "refund_expired",
+     "message": "`refund_expired` takes 4 parameters in the baseline and 2 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-4",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "crates/shared-utils/src/fixtures.rs",
+     "line": 95,
+     "function": "new",
+     "message": "`new` takes 3 parameters in the baseline and 1 in the candidate"
+    },
+    {
+     "id": "auth-added-1",
+     "rule": "auth-added",
+     "severity": "medium",
+     "file": "crates/test-utils/src/mocks.rs",
+     "line": 159,
+     "function": "execute",
+     "message": "`execute` did not require authorisation in the baseline and now does; callers that do not sign will fail"
+    },
+    {
+     "id": "entrypoint-type-changed-2",
+     "rule": "entrypoint-type-changed",
+     "severity": "medium",
+     "file": "crates/test-utils/src/mocks.rs",
+     "line": 159,
+     "function": "execute",
+     "message": "`execute` return type changed from `()` to `Val`"
+    }
+   ],
+   "finding_count": 8,
+   "rules": {
+    "auth-added": 1,
+    "entrypoint-signature-changed": 4,
+    "entrypoint-type-changed": 2,
+    "entrypoint-visibility-changed": 1
+   }
+  },
+  {
+   "repo": "Pactwright/Pactwright-contracts",
+   "url": "https://github.com/Pactwright/Pactwright-contracts",
+   "pair_kind": "real contract security fix (bind pact_id, audit H-02) vs first parent",
+   "base_ref": "d8cd197^1",
+   "cand_ref": "d8cd197",
+   "base_sha": "523caccf15cf168883f4f5442df8dcc15b3354a4",
+   "cand_sha": "d8cd197260b519725a3a6d33ccbd78faac3cf03a",
+   "base_date": "2026-12-04",
+   "cand_date": "2026-12-05",
+   "cand_subject": "fix(contract): bind pact_id to the contract address (audit H-02) (#126)",
+   "changed_rs_files": [
+    "contracts/pact/src/hashing.rs",
+    "contracts/pact/src/lifecycle.rs",
+    "contracts/pact/src/test/integration.rs",
+    "contracts/pact/src/test/lifecycle.rs",
+    "contracts/pact/src/test/mod.rs",
+    "contracts/pact/src/test/vectors.rs",
+    "tools/pact-sign/src/main.rs",
+    "tools/pact-sign/tests/vectors.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 2,
+    "low": 0,
+    "files_scanned": 20
+   },
+   "report_digest": "fccb7e7801f62c1beec08ba2befad2c9f368e419bcd64b1b8913905fc06db502",
+   "findings": [
+    {
+     "id": "entrypoint-signature-changed-1",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "contracts/pact/src/hashing.rs",
+     "line": 51,
+     "function": "pact_id_preimage",
+     "message": "`pact_id_preimage` takes 5 parameters in the baseline and 6 in the candidate"
+    },
+    {
+     "id": "entrypoint-signature-changed-2",
+     "rule": "entrypoint-signature-changed",
+     "severity": "medium",
+     "file": "contracts/pact/src/hashing.rs",
+     "line": 68,
+     "function": "pact_id",
+     "message": "`pact_id` takes 5 parameters in the baseline and 6 in the candidate"
+    }
+   ],
+   "finding_count": 2,
+   "rules": {
+    "entrypoint-signature-changed": 2
+   }
+  },
+  {
+   "repo": "yieldstream-org/yieldstream-contract",
+   "url": "https://github.com/yieldstream-org/yieldstream-contract",
+   "pair_kind": "real feature commit (add vesting contract) vs parent",
+   "base_ref": "22e8533^",
+   "cand_ref": "22e8533",
+   "base_sha": "e3fbd27a81388226a6f7cfb75f1dfad37c633087",
+   "cand_sha": "22e8533dee1cc3bb935da8b205dfecb6a4114d2e",
+   "base_date": "2026-11-06",
+   "cand_date": "2026-12-02",
+   "cand_subject": "feat(vesting): add cliff/linear vesting contract with clawback",
+   "changed_rs_files": [
+    "contracts/vesting/src/errors.rs",
+    "contracts/vesting/src/events.rs",
+    "contracts/vesting/src/lib.rs",
+    "contracts/vesting/src/storage.rs",
+    "contracts/vesting/src/test/claim.rs",
+    "contracts/vesting/src/test/clawback.rs",
+    "contracts/vesting/src/test/create.rs",
+    "contracts/vesting/src/test/math.rs",
+    "contracts/vesting/src/test/mod.rs",
+    "contracts/vesting/src/test/views.rs",
+    "contracts/vesting/src/types.rs",
+    "contracts/vesting/src/vesting.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "files_scanned": 24
+   },
+   "report_digest": "e71cd9753257d3f5bf358df3c29503baa47b2dd654a6f325d51003215a876598",
+   "findings": [],
+   "finding_count": 0,
+   "rules": {}
+  },
+  {
+   "repo": "Kinlock-Org/kinlock-contracts",
+   "url": "https://github.com/Kinlock-Org/kinlock-contracts",
+   "pair_kind": "consecutive release tags (bindings-v0.1.0 -> bindings-v0.2.0)",
+   "base_ref": "bindings-v0.1.0",
+   "cand_ref": "bindings-v0.2.0",
+   "base_sha": "eb136c1d9c04334187b11bd12e890e39958d0e6e",
+   "cand_sha": "7b8125e75999849928572a28067a607b3da04dfd",
+   "base_date": "tag bindings-v0.1.0\nTagger: mallison031 <muyideenallison@gmail.com>\n\n@kinlock/contract 0.1.0\n2026-10-07",
+   "cand_date": "2026-11-01",
+   "cand_subject": "Merge pull request #61 from Kinlock-Org/chore/bump-bindings-0.2.0",
+   "changed_rs_files": [
+    "contracts/kinlock/src/events.rs",
+    "contracts/kinlock/src/lib.rs",
+    "contracts/kinlock/src/test/create_lock_tests.rs",
+    "contracts/kinlock/src/types.rs",
+    "contracts/kinlock/src/vault.rs",
+    "contracts/kinlock/tests/budget.rs",
+    "contracts/kinlock/tests/properties.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "files_scanned": 19
+   },
+   "report_digest": "4e6057644f13d8bfbdf33229b70a2dfc12f30dba3aa522cb961b91928a9649cf",
+   "findings": [],
+   "finding_count": 0,
+   "rules": {}
+  },
+  {
+   "repo": "D-Indexer/Indexer-Contract",
+   "url": "https://github.com/D-Indexer/Indexer-Contract",
+   "pair_kind": "real merge commit (PR #436) vs first parent",
+   "base_ref": "d6fee20^1",
+   "cand_ref": "d6fee20",
+   "base_sha": "4e545d2eea58ae0a935136afe8ad30fd1e48d241",
+   "cand_sha": "d6fee200c44aabfa377e1f7208e572ba8a085234",
+   "base_date": "2026-12-21",
+   "cand_date": "2026-12-21",
+   "cand_subject": "Merge pull request #436 from thenuemdev-lang/simple/315-316-317-318",
+   "changed_rs_files": [
+    "src/identity_map.rs",
+    "src/lib.rs",
+    "src/pricing.rs",
+    "src/royalties.rs",
+    "src/test.rs",
+    "tools/replay/src/decode.rs",
+    "tools/replay/src/live.rs",
+    "tools/replay/src/main.rs",
+    "tools/replay/src/state.rs"
+   ],
+   "exit_code": 2,
+   "ok": false,
+   "verdict": null,
+   "stderr": "guard: error: parsing tools/replay/src/decode.rs: while reading function `value`: unclosed brace",
+   "error": "guard: error: parsing tools/replay/src/decode.rs: while reading function `value`: unclosed brace",
+   "finding_count": 0,
+   "rules": {}
+  },
+  {
+   "repo": "Stellar-Policy-Pay/contracts",
+   "url": "https://github.com/Stellar-Policy-Pay/contracts",
+   "pair_kind": "real feature commit (daily budgets, CCTP bridge, x402) vs parent",
+   "base_ref": "1c28689^",
+   "cand_ref": "1c28689",
+   "base_sha": "2178e739e4bc193d5668bc2ed5b347f5039ef08d",
+   "cand_sha": "1c286898eac7cf07cb08f5275d166aafa7a2145b",
+   "base_date": "2026-12-04",
+   "cand_date": "2026-12-14",
+   "cand_subject": "feat: ship daily budgets, CCTP bridge, and x402 vault authorization",
+   "changed_rs_files": [
+    "stellar-vault/src/bridge.rs",
+    "stellar-vault/src/lib.rs",
+    "stellar-vault/src/test.rs",
+    "stellar-vault/src/test_bridge.rs",
+    "stellar-vault/src/test_x402.rs",
+    "stellar-vault/src/x402.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "files_scanned": 5
+   },
+   "report_digest": "46c767b8774596f49a88a63d52e238f7b9f4d1ad0d20ea22679abefe18e00ee2",
+   "findings": [],
+   "finding_count": 0,
+   "rules": {}
+  },
+  {
+   "repo": "Reflector-Network/reflector-contract",
+   "url": "https://github.com/Reflector-Network/reflector-contract",
+   "pair_kind": "consecutive release tags (v6.0.1 -> v7.1.0)",
+   "base_ref": "v6.0.1",
+   "cand_ref": "v7.1.0",
+   "base_sha": "42f3116b0c5ea335181508c926e5ec48d67af419",
+   "cand_sha": "6fece3b6efab3c855e920c450e3a2822f14df405",
+   "base_date": "2026-07-23",
+   "cand_date": "2026-10-12",
+   "cand_subject": "Beam prepaid access (#34)",
+   "changed_rs_files": [
+    "beam-contract/src/access.rs",
+    "beam-contract/src/cost.rs",
+    "beam-contract/src/lib.rs",
+    "beam-contract/src/tests/access_tests.rs",
+    "beam-contract/src/tests/contract_tests.rs",
+    "beam-contract/src/tests/mod.rs",
+    "oracle/src/assets.rs",
+    "oracle/src/price_oracle.rs",
+    "oracle/src/prices.rs",
+    "oracle/src/tests/fetch_prices_tests.rs",
+    "oracle/src/tests/util_tests.rs",
+    "oracle/src/timestamps.rs",
+    "pulse-contract/src/lib.rs",
+    "pulse-contract/src/tests/contract_interface_tests.rs"
+   ],
+   "exit_code": 0,
+   "ok": true,
+   "verdict": "pass",
+   "summary": {
+    "high": 0,
+    "medium": 10,
+    "low": 0,
+    "files_scanned": 22
+   },
+   "report_digest": "1f90307e2aedc0ac1dbd78a9212ef879e4e4c72b67f6448a2a87387de2787d00",
+   "findings": [
+    {
+     "id": "entrypoint-removed-1",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/cost.rs",
+     "line": 10,
+     "function": "set_costs_config",
+     "message": "public entry point `set_costs_config` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-2",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/cost.rs",
+     "line": 15,
+     "function": "load_costs_config",
+     "message": "public entry point `load_costs_config` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-3",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/cost.rs",
+     "line": 28,
+     "function": "charge_invocation_fee",
+     "message": "public entry point `charge_invocation_fee` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-4",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/cost.rs",
+     "line": 45,
+     "function": "estimate_invocation_cost",
+     "message": "public entry point `estimate_invocation_cost` exists in the baseline but its file is gone in the candidate"
+    },
+    {
+     "id": "entrypoint-removed-5",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/lib.rs",
+     "line": 117,
+     "function": "estimate_retention_cost",
+     "message": "public entry point `estimate_retention_cost` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-6",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/lib.rs",
+     "line": 136,
+     "function": "extend_asset_ttl",
+     "message": "public entry point `extend_asset_ttl` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-7",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/lib.rs",
+     "line": 154,
+     "function": "invocation_costs",
+     "message": "public entry point `invocation_costs` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-8",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/lib.rs",
+     "line": 167,
+     "function": "estimate_cost",
+     "message": "public entry point `estimate_cost` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-9",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "beam-contract/src/lib.rs",
+     "line": 321,
+     "function": "set_invocation_costs_config",
+     "message": "public entry point `set_invocation_costs_config` was removed; every existing caller breaks"
+    },
+    {
+     "id": "entrypoint-removed-10",
+     "rule": "entrypoint-removed",
+     "severity": "medium",
+     "file": "oracle/src/price_oracle.rs",
+     "line": 82,
+     "function": "version",
+     "message": "public entry point `version` was removed; every existing caller breaks"
+    }
+   ],
+   "finding_count": 10,
+   "rules": {
+    "entrypoint-removed": 10
+   }
+  },
+  {
+   "repo": "QuickLendX/quicklendx-protocol",
+   "url": "https://github.com/QuickLendX/quicklendx-protocol",
+   "pair_kind": "real commit (remove flat verification module) vs parent",
+   "base_ref": "7f89336^",
+   "cand_ref": "7f89336",
+   "base_sha": "87848be2146bda20fb6b40cf221eababaa81dc8b",
+   "cand_sha": "7f89336a06736f89c5df4644a94fbc3b5cd3c9c9",
+   "base_date": "2026-12-24",
+   "cand_date": "2026-12-24",
+   "cand_subject": "fix: delete flat verification module after porting post-split hunks (#3743)",
+   "changed_rs_files": [
+    "quicklendx-contracts/src/verification.rs",
+    "quicklendx-contracts/src/verification/business.rs",
+    "quicklendx-contracts/src/verification/investor.rs",
+    "quicklendx-contracts/src/verification/mod.rs",
+    "quicklendx-contracts/src/verification/tier.rs",
+    "quicklendx-contracts/src/verification/validation.rs"
+   ],
+   "exit_code": 2,
+   "ok": false,
+   "verdict": null,
+   "stderr": "guard: error: parsing quicklendx-contracts/src/bid.rs: while reading function `get_bids_by_status`: unclosed brace",
+   "error": "guard: error: parsing quicklendx-contracts/src/bid.rs: while reading function `get_bids_by_status`: unclosed brace",
+   "finding_count": 0,
+   "rules": {}
+  }
+ ]
+}

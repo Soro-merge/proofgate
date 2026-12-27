@@ -1,5 +1,13 @@
 # CI, release and download verification (2026-12-18 UTC)
 
+> **Status: historical v1.0.0-hackathon snapshot.** Current CI, release and
+> live-site evidence for `v3.0.0` (runs `ci` 51632363857 / 51640935547,
+> `Proofgate Demo` 51632363801 / 51640935512, Pages 51632363924, `release`
+> 51633569544, 12 assets, live manifest `proofgate-dashboard/3` with 13
+> bundles) is in
+> [`docs/verification/v3-project-policy.md`](v3-project-policy.md) §10. See
+> [`docs/verification/README.md`](README.md) for the document index.
+
 All links below point to real GitHub Actions runs on `Soro-merge/proofgate`.
 
 ## Final commit and tag

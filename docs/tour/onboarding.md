@@ -27,13 +27,18 @@ or `target\release\guard.exe` (Windows).
 
 Notes:
 
-- The `v3.0.0` release tag and its CI/release verification are recorded in
-  `docs/verification/v3-project-policy.md`; until that tag exists, build from
-  source (or use `@main` of the composite action) to get 3.0.0.
+- The `v3.0.0` release is published (tag `v3.0.0`, 12 assets, `releases/latest`);
+  its CI/release verification is recorded in
+  `docs/verification/v3-project-policy.md` §10. You can either build from
+  source as above or download the matching asset from
+  https://github.com/Soro-merge/proofgate/releases/latest and verify its
+  `.sha256` file.
 - The older `v1.0.0-hackathon` / `v1.1.0-hardening` / `v2.0.0` release binaries
   still work for their respective features but do **not** contain the v3
   additions (`policy init`, policy SARIF/Markdown, `entrypoint-type-changed`,
-  helper auth resolution, test-code exclusion).
+  helper auth resolution, test-code exclusion). `scripts/demo.sh` and
+  `scripts/demo.ps1` now refuse to run unless `guard --version` prints
+  `guard 3.*` (exit `2` with a download hint otherwise).
 - The on-chain contracts and the prebuilt wasms under `contracts/prebuilt/`
   are unchanged in v3; the demo never compiles a contract.
 

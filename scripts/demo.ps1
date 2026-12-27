@@ -28,6 +28,20 @@ if (-not $guardExe) {
     Write-Host "guard: $guardExe"
 }
 
+# The v3 demo needs the 3.x CLI (the archived v1.0.0-hackathon asset is guard
+# 0.1.0 and does not understand the v2/v3 rules or the policy subcommand).
+$guardVersion = (& {
+    if ($script:useCargo) { cargo run --quiet -p guard -- --version }
+    else { & $script:guardExe --version }
+} 2>$null | Select-Object -First 1)
+if ("$guardVersion" -notmatch '^guard 3\.') {
+    Write-Host "Proofgate demo needs guard 3.x (found: $guardVersion)."
+    Write-Host 'Download the v3.0.0 asset for your OS from https://github.com/Soro-merge/proofgate/releases/latest'
+    Write-Host 'and put it in bin/ (guard on Linux/macOS, guard.exe on Windows).'
+    exit 2
+}
+Write-Host "version: $guardVersion"
+
 # Automatic $args preserves every subcommand argument exactly as passed.
 function Invoke-Guard {
     if ($script:useCargo) {

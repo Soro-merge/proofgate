@@ -340,22 +340,24 @@ the live deploy (verification in `docs/verification/v3-project-policy.md`).
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
-| Offline replay demo | Six stages: vulnerable scan (fail), remediated scan (pass), offline receipt, recompute verification, tampered-receipt rejection, testnet evidence. Uses `bin/guard` / `bin\guard.exe` if present, else `cargo run -p guard`. | `bash scripts/demo.sh` or `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1`; `--live` / `-Live` broadcasts a fresh attestation (needs Stellar CLI + `guard-attester3`). |
+| Offline replay demo | Six stages: vulnerable scan (fail), remediated scan (pass), offline receipt, recompute verification, tampered-receipt rejection, testnet evidence. Uses `bin/guard` / `bin\guard.exe` if present, else `cargo run -p guard`. Requires **guard 3.x**: both scripts abort with exit `2` and a download hint if `guard --version` is not `guard 3.*` (the archived `v1.0.0-hackathon` asset is `guard 0.1.0`). | `bash scripts/demo.sh` or `powershell -ExecutionPolicy Bypass -File scripts/demo.ps1`; `--live` / `-Live` broadcasts a fresh attestation (needs Stellar CLI + `guard-attester3`). |
 | Real-output clip | MP4/GIF rendered from the actual Windows clean-clone terminal log; narrated 92 s demo from real recorded outputs (synthetic TTS; not a live screen capture). | `docs/media/proofgate-demo.mp4`, `.gif`, `proofgate-demo-narrated.mp4`, notes in `proofgate-demo-narration.md`. |
 | Blocked-upgrade reproducer | Calls guarded `upgrade` with an unattested wasm hash; simulation rejects it; read-only. | `bash scripts/reproduce-blocked-upgrade.sh` / `.ps1`. |
 | Dashboard generator | See section 11. | `python scripts/build-site.py`. |
 | Schema validator *(v3)* | See section 6. | `python scripts/validate-schemas.py [--data-dir <dir>]`. |
-| Docs | Feature guide (this file), guided tour (`docs/tour/onboarding.md`), dashboard tour (`docs/tour/dashboard-onboarding.html`), v3 design contract (`docs/design/v3-project-policy.md`), v2 design contract (`docs/design/v2-policy-gate.md`), changelog (`CHANGELOG.md`), contributing (`CONTRIBUTING.md`), extending (`docs/EXTENDING.md`). | Linked from the README. |
+| Doc link checker | Offline stdlib script: checks every local Markdown link in README/CHANGELOG/CONTRIBUTING/ROADMAP/docs/schemas/examples/fixtures (ignores http, anchors, fenced code); CI step runs it after schema validation. | `python scripts/check-doc-links.py`. |
+| Corpus scan harness | Reproducible real-world scan over public Soroban repos with the guard 3.0.0 binary; see `docs/field-reports/real-scans-v3.md`. | `python scripts/corpus-scan-v3.py`. |
+| Docs | Feature guide (this file), guided tour (`docs/tour/onboarding.md`), dashboard tour (`docs/tour/dashboard-onboarding.html`), living roadmap (`ROADMAP.md`), verification index (`docs/verification/README.md`), positioning (`docs/positioning.md`), threat model (`docs/threat-model.md`), v3 design contract (`docs/design/v3-project-policy.md`), v2 design contract (`docs/design/v2-policy-gate.md`), changelog (`CHANGELOG.md`), contributing (`CONTRIBUTING.md`), extending (`docs/EXTENDING.md`). | Linked from the README. |
 
 ## 14. Evidence and documentation
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
 | Live testnet evidence | Real contract IDs, deploy/attestation/upgrade tx hashes, blocked/forged simulation failures, re-run commands. | `docs/evidence/testnet.md`, `deployments/testnet.json`. |
-| Real field scans | Verbatim outputs for SDF upgradeable example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (one real medium finding), and our vulnerable control (6 findings). | `docs/field-reports/real-scans.md`, `oz-lazy-v1-to-v2.json`. |
-| Verification logs | Windows clean-clone demo, Git Bash demo, sabotage/malformed checks, CI/release evidence, hardening (E1/E2), delay proof (E3), rotation proof (E4), dashboard (E6). | `docs/verification/`; v2 verification (`docs/verification/v2-policy-gate.md`) and v3 verification (`docs/verification/v3-project-policy.md`) are recorded by the lead once CI/release runs complete. |
-| Judging evidence map | Maps every claim to a command/file/URL and marks partial items honestly. | `docs/judging-evidence.md`. |
-| Submission draft | Pre-filled DoraHacks text with verified tag/repo links and unchecked items. | `docs/submission.md`. |
+| Real field scans | Historical `guard 0.1.0` report (2026-12-18): SDF upgradeable example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (one real medium finding), vulnerable control (6 findings). Current `guard 3.0.0` corpus report: see `docs/field-reports/real-scans-v3.md` (real public repos, per-finding TP/FP/UNCLEAR labels, reproducible script). | `docs/field-reports/real-scans-v3.md`, `docs/field-reports/real-scans.md`, `oz-lazy-v1-to-v2.json`. |
+| Verification logs | Windows clean-clone demo, Git Bash demo, sabotage/malformed checks, CI/release evidence, hardening (E1/E2), delay proof (E3), rotation proof (E4), dashboard (E6) — historical v1 records; v2 and v3 records are current. | `docs/verification/README.md` (index); current: `v3-project-policy.md` (§10 has the real CI/release/Pages run IDs), `v2-policy-gate.md`. |
+| Judging evidence map | v1 `v1.0.0-hackathon` snapshot (6 rules, 17 tests); archive banner at the top points to the current v3 evidence. | `docs/judging-evidence.md`. |
+| Submission draft | 2026-12-18 DoraHacks text preserved as the historical record, plus a dated "v3.0.0 addendum (2026-12-25)" ready for the owner to paste into Build 55387 (the agent cannot edit DoraHacks). | `docs/submission.md`, `docs/verification/dorahacks-submission.md`. |
 | Guided tour | Numbered command-by-command walkthrough with expected output recorded from guard 3.0.0. | `docs/tour/onboarding.md`. |
 
 ## 15. Defaults, limits and things that do not exist

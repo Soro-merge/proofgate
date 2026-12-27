@@ -1,4 +1,18 @@
-# Proofgate — Judging Evidence Map
+# Proofgate — Judging Evidence Map (v1.0.0-hackathon archive)
+
+> **Status: historical v1 snapshot (2026-12-18).** This map was written for the
+> `v1.0.0-hackathon` submission: it describes 6 rules, 17 tests and no policy
+> gate. The repository has since shipped **v2.0.0** and **v3.0.0** (2026-12-24,
+> `guard 3.0.0`, 10 rules, 114 workspace tests (18 new CLI integration tests
+> added 2026-12-25), policy SARIF/Markdown summary,
+> published JSON Schemas, 13-bundle dashboard). For the current evidence start
+> at [`docs/FEATURE-GUIDE.md`](FEATURE-GUIDE.md),
+> [`docs/verification/v3-project-policy.md`](verification/v3-project-policy.md),
+> [`CHANGELOG.md`](../CHANGELOG.md) and
+> [`docs/tour/onboarding.md`](tour/onboarding.md). See
+> [`docs/verification/README.md`](verification/README.md) for which verification
+> documents are current and which are frozen historical snapshots. The map
+> below is kept unchanged as the v1 record.
 
 This file maps every claimed score point to a verifiable command, file, or public URL.
 Judges: clone the repo, run the commands, open the links. Anything not verifiable = not done.

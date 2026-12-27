@@ -8,6 +8,61 @@ Release tags carry suffixes (`v1.0.0-hackathon`, `v1.1.0-hardening`); the
 `docs/verification/v2-policy-gate.md`), and `v3.0.0` likewise after CI
 (recorded in `docs/verification/v3-project-policy.md`).
 
+## [Unreleased] - 2026-12-25 (post-3.0.0 judge-gap hardening; version stays 3.0.0)
+
+No CLI behaviour, schema, contract, prebuilt wasm, release asset or frozen
+evidence changes; `guard` remains 3.0.0. Roadmap items G1–G12 are tracked in
+`ROADMAP.md`.
+
+### Added
+
+- `crates/guard/tests/cli.rs` — 18 black-box CLI integration tests driving the
+  built binary (`CARGO_BIN_EXE_guard`) over `--version`, `scan` (text/JSON/
+  SARIF, `--out`, `--sarif-out`, exit codes 0/1/2), `policy check` (strict,
+  SARIF, Markdown summary, `policy init` and overwrite refusal), `attest`
+  offline, `verify` (valid + tampered receipt) and `wasm diff`. Workspace tests
+  go from 96 to 114 passed.
+- `scripts/check-doc-links.py` — offline stdlib local-Markdown-link checker,
+  run as a new `ci.yml` step after schema validation.
+- `scripts/corpus-scan-v3.py`, `docs/field-reports/real-scans-v3.md` and
+  `docs/field-reports/real-scans-v3-results.json` — real `guard 3.0.0` corpus
+  scan over 20 pinned public Soroban repository pairs with per-finding
+  TP/FP/UNCLEAR labels (reproducible harness; 18 scanned, 2 parse failures
+  recorded as failures, 242 findings: 31 TP / 211 FP).
+- `ROADMAP.md` — living roadmap: shipped phases P1–P3, judge-gap items G1–G13,
+  known limits.
+- `docs/positioning.md` — problem, honest comparison vs audits / multisig +
+  timelock / source linters / generic SAST, distribution and funding options
+  (all plans explicitly labelled; zero adoption stated).
+- `docs/threat-model.md` — assets, actors, code-verified enforcement and gaps
+  (caller-supplied `admin_id` in the registries, receipt slots consumed by
+  `pass=false`, rotation authority == 2-of-3 quorum authority, instance-storage
+  receipt map), proposed attester selection/runbook, threat table.
+- `docs/verification/README.md` — index of current vs frozen verification
+  documents.
+
+### Changed
+
+- `scripts/demo.sh` and `scripts/demo.ps1` now check `guard --version` right
+  after picking the binary and abort with exit `2` plus a download hint unless
+  it prints `guard 3.*` (the archived `v1.0.0-hackathon` asset is `guard
+  0.1.0` and cannot run the v3 demo).
+- `README.md` — quick-start now points at the `v3.0.0` release
+  (`releases/latest`), states it must print `guard 3.0.0`, fixes the stale
+  "v3 content appears after next Pages deploy" sentence, and links the new
+  docs; repository layout updated.
+- `docs/judging-evidence.md` and `docs/verification/ci-and-release.md` — added
+  archive banners marking them as historical v1.0.0-hackathon snapshots that
+  point to the current v3 evidence (content otherwise unchanged).
+- `docs/submission.md` — kept the 2026-12-18 submission text unchanged and
+  appended a dated "v3.0.0 addendum (2026-12-25)" ready for the owner to paste
+  into DoraHacks Build 55387; `docs/verification/dorahacks-submission.md` notes
+  the pending owner paste.
+- `docs/FEATURE-GUIDE.md` sections 13–14 — documents the demo version guard,
+  doc-link checker, corpus harness, and current vs historical evidence.
+- `.github/workflows/ci.yml` — new "check local documentation links" step
+  (`python3 scripts/check-doc-links.py`).
+
 ## [3.0.0] - 2026-12-24
 
 Project-aware analysis and CI-native policy reporting (design contract:

@@ -21,3 +21,15 @@ The Build detail page was opened after submission and verified to contain:
 The organizer-only answers were: joined the Stellar Hacks Telegram group **Yes**, with the Telegram
 username supplied by the user. The user explicitly confirmed joining before submission. Contact details
 are intentionally not copied into this public repository.
+
+## 2026-12-25 — v3.0.0 addendum pending on DoraHacks (owner action)
+
+Since the 2026-12-18 submission the repository has shipped v3.0.0 (commit
+`82235d9`, tag/release `v3.0.0`, 12 assets; see
+`docs/verification/v3-project-policy.md` section 10). The DoraHacks Build 55387
+page is under review and remains the 12/18 v1-era text; the agent has no
+DoraHacks credentials and did not change it. A ready-to-paste dated addendum
+(v3.0.0 release, 10 rules, policy SARIF and Markdown summary, composite action
+outputs, published JSON Schemas, 13-bundle dashboard, run IDs, honest limits)
+is appended to `docs/submission.md` under "v3.0.0 addendum (2026-12-25)" for the
+owner to paste into Build 55387.

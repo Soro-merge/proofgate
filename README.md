@@ -64,10 +64,14 @@ powershell -ExecutionPolicy Bypass -File scripts/demo.ps1
 ```
 
 The demo needs **no Rust toolchain** when a prebuilt `guard` binary is in `bin/`: download the asset for
-your OS from the [`v1.0.0-hackathon` release](https://github.com/Soro-merge/proofgate/releases/tag/v1.0.0-hackathon),
-put it in `bin/` (`guard` on Linux/macOS, `guard.exe` on Windows), and run the demo command. Each asset has
+your OS from the [`v3.0.0` release](https://github.com/Soro-merge/proofgate/releases/latest)
+([`v3.0.0` tag page](https://github.com/Soro-merge/proofgate/releases/tag/v3.0.0)),
+put it in `bin/` (`guard` on Linux/macOS, `guard.exe` on Windows), and run the demo command. It must
+print `guard 3.0.0` (`guard --version`); the demo scripts abort with a clear message if an older
+binary (for example the archived `v1.0.0-hackathon` `guard 0.1.0`) is placed in `bin/`. Each asset has
 a `.sha256` checksum file next to it on the release page. Without a binary, a clean clone falls back to
-`cargo run -p guard`, which **does require Rust**. A clip rendered from the actual clean-clone terminal log
+`cargo run -p guard`, which **does require Rust**. A historical clip rendered from the actual
+v1 clean-clone terminal log
 is at [`docs/media/proofgate-demo.mp4`](docs/media/proofgate-demo.mp4) and
 [`docs/media/proofgate-demo.gif`](docs/media/proofgate-demo.gif). An optional
 **92-second narrated demo** built from real recorded outputs (synthetic TTS narration, slides
@@ -142,8 +146,10 @@ the v3 scanner fixtures (**13 bundles**). The frontend adds search, kind filter,
 10-rule reference, copy-command buttons and full policy detail views including the policy SARIF and
 Markdown artifacts. It is static only — no wallet, no backend, no write endpoints, no transactions;
 the attestation bundle is an offline receipt, not broadcast. The site is deployed by
-`.github/workflows/pages.yml` from `main`; v3 content appears at the live URL after the next Pages
-deploy. v1 evidence: [`docs/verification/e6-dashboard.md`](docs/verification/e6-dashboard.md).
+`.github/workflows/pages.yml` from `main`; the live URL
+(<https://soro-merge.github.io/proofgate/>) serves the v3 build (manifest
+`proofgate-dashboard/3`, `tool_version 3.0.0`, 13 bundles; verified after Pages
+run 51632363924). v1 evidence: [`docs/verification/e6-dashboard.md`](docs/verification/e6-dashboard.md).
 
 ## What the scanner checks (source-level, honest scope)
 
@@ -220,14 +226,17 @@ crates/guard           the guard CLI (scan / policy check / attest / verify / wa
 examples/policy        example policy configs (strict.json, waiver-demo.json)
 fixtures/              vulnerable, remediated, auth-helper, type-break and malformed source pairs
 schemas/               published JSON Schemas (policy, report, policy-report, receipt)
-scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.* / build-site.py (dashboard generator, real guard outputs) / validate-schemas.py
+scripts/               demo.sh / demo.ps1 / reproduce-blocked-upgrade.* / build-site.py (dashboard generator, real guard outputs) / validate-schemas.py / check-doc-links.py / corpus-scan-v3.py
 site/                  static read-only dashboard frontend
 deployments/           recorded testnet deployment (IDs, tx hashes, presets)
+ROADMAP.md             living roadmap and audit trail (shipped phases + judge-gap items G1-G13)
 docs/evidence/         the verification guide and every transaction link
-docs/verification/     CI, release, hardening, dashboard, v2 and v3 verification evidence
+docs/verification/     v3 and v2 verification evidence, the document index (README.md), and historical v1 snapshots
+docs/positioning.md    problem, competitive positioning, distribution and funding options (plans, honestly labelled)
+docs/threat-model.md   assets, actors, trust assumptions, attester operations and key-compromise analysis
 ```
 
-Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [v3 design contract](docs/design/v3-project-policy.md) · [v2 design contract](docs/design/v2-policy-gate.md) · [Changelog](CHANGELOG.md) · [E6 verification](docs/verification/e6-dashboard.md) · [v3 verification](docs/verification/v3-project-policy.md) · [v2 verification](docs/verification/v2-policy-gate.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans](docs/field-reports/real-scans.md) · [CI/release verification](docs/verification/ci-and-release.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
+Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Roadmap](ROADMAP.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [v3 design contract](docs/design/v3-project-policy.md) · [v2 design contract](docs/design/v2-policy-gate.md) · [Changelog](CHANGELOG.md) · [Verification index](docs/verification/README.md) · [v3 verification](docs/verification/v3-project-policy.md) · [v2 verification](docs/verification/v2-policy-gate.md) · [E6 verification](docs/verification/e6-dashboard.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans v3](docs/field-reports/real-scans-v3.md) · [Real scans v1](docs/field-reports/real-scans.md) · [Positioning](docs/positioning.md) · [Threat model](docs/threat-model.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
 
 All product code in this repository was written inside the Stellar Hacks: Full Orbit window
 (2026-12-16 onward). The independent-check architecture is inspired by our earlier static-analysis

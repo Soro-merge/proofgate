@@ -145,3 +145,56 @@ Target: **2026-12-28 12:00 UTC** (32-hour buffer before hard deadline 2026-12-29
 Builder: Independent builder (DoraHacks account `eleven-smg`)
 Email: [via DoraHacks account]
 Telegram: [provided privately to the organizers through DoraHacks]
+
+---
+
+## v3.0.0 addendum (2026-12-25) — ready for the DoraHacks listing update
+
+The 2026-12-18 submission above is preserved as the historical record. The
+repository has since shipped **v3.0.0** (2026-12-24); the owner can paste this
+addendum into Build 55387 (the agent cannot edit the DoraHacks page).
+
+- **Release:** `v3.0.0` — https://github.com/Soro-merge/proofgate/releases/tag/v3.0.0
+  (12 assets: guard CLI for Linux/Windows/macOS x86_64 + macOS arm64 with
+  SHA-256 files, 3 prebuilt wasms, `SHA256SUMS.txt`; `releases/latest` = `v3.0.0`).
+- **Version:** `guard 3.0.0`; `cargo test -p guard` 70 passed, 0 failed;
+  `cargo fmt` / `cargo clippy -D warnings` clean.
+- **Scanner v3 (10 rules):** transitive authorisation resolved through helper
+  calls across the project; reachability-aware `upgrade-unprotected`;
+  test-only code excluded (`#[cfg(test)]`, `tests/`, `tests.rs`/`test.rs`);
+  new `entrypoint-type-changed` (medium) catches same-arity ABI changes.
+  New fixtures: `fixtures/auth-helper` (0 findings) and `fixtures/type-break`
+  (2 medium).
+- **Policy gate v3:** `guard policy` runs a starter config (`guard policy init`),
+  accepts an optional `$schema`, and emits deterministic policy SARIF 2.1.0
+  (`--format sarif` / `--sarif-out`, 20-rule catalogue, waived findings as
+  suppressions, wasm changes as results) plus a Markdown step summary
+  (`--format markdown` / `--summary-out`) for CI job summaries.
+- **CI-native composite action:** `.github/actions/proofgate@v3.0.0` now exposes
+  `policy-sarif-path` and `policy-summary-path`, uploads the policy SARIF and
+  summary in the artifact and appends the summary to `$GITHUB_STEP_SUMMARY`.
+- **Published JSON Schemas:** four strict Draft 2020-12 schemas
+  (`policy`, `report`, `policy-report`, `receipt`) at
+  https://soro-merge.github.io/proofgate/schemas/ with a validator script
+  (`scripts/validate-schemas.py`).
+- **Read-only dashboard v3:** https://soro-merge.github.io/proofgate/ — manifest
+  `proofgate-dashboard/3`, 13 real bundles (scans with SARIF, policy strict /
+  waiver / pass / type-break evaluations, offline attestation + verification,
+  rejected tampered receipt, three wasm interface diffs, policy SARIF/summary
+  artifacts), search/filter/sort/copy, 10-rule reference, guided HTML tour
+  (`docs/tour/dashboard-onboarding.html`) and CLI tour (`docs/tour/onboarding.md`).
+- **Verification evidence:** `docs/verification/v3-project-policy.md` records
+  every local run digest and the GitHub runs: `ci` 51632363857 (success),
+  `Proofgate Demo` 51632363801 attempt 2 (all 8 jobs success, including the
+  job that downloads the published v3.0.0 Linux binary), Pages 51632363924
+  (success), `release` 51633569544 (success, 12 assets). Final docs commit
+  `3d1e15c`: `ci` 51640935547 success, Demo 51640935512 success.
+- **What did not change:** the `v1.0.0-hackathon` tag and release, v1 spike
+  contracts, `deployments/testnet.json`, `docs/evidence/testnet.md`, the
+  historical field reports and recorded demo media (`docs/media/proofgate-demo*`,
+  `frames/*`) are untouched, as are `contracts/prebuilt/*` and the v2
+  verification record.
+- **Known limits (honest):** external adoption is still 0 (stars/forks/watchers),
+  the macOS binaries are built and published by CI runners but were not executed
+  on a local macOS machine, and the on-chain attestation remains a testnet
+  offline receipt (nothing is broadcast by the dashboard).
