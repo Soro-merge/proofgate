@@ -103,8 +103,22 @@ what is actually verified on disk.
   [52287476339](https://github.com/Soro-merge/proofgate/actions/runs/52287476339)
   success (8/8).
 - Fresh blind judges on P4 snapshots scored **90.5/100 BLOCK** on `31c8d05`,
-  **89/100 BLOCK** pre-reconciliation and **86.5/100 BLOCK** mid-reconciliation;
-  the remaining gaps are G3/G13 heuristic scanner, G5 contracts, G6 traction,
-  G12 audit and next-wave tests, not documentation. No CLI, schema, contract,
-  prebuilt wasm, release asset or frozen evidence changed; version stays
-  3.0.0.
+  **89/100 BLOCK** pre-reconciliation, **86.5/100 BLOCK** mid-reconciliation,
+  and **90.5/100 BLOCK** on committed `32a9dd5` (29 / 22.5 / 19.5 / 19.5;
+  remaining gaps G3/G13 heuristic scanner, G5 contracts, G6 traction, G12 audit
+  and next-wave tests, not documentation). No CLI, schema, contract, prebuilt
+  wasm, release asset or frozen evidence changed; version stays 3.0.0.
+- Audit record `32a9dd5523370e89d32396c0561e7b17063f98dd` (`ROADMAP.md` only):
+  `ci` run
+  [52287918338](https://github.com/Soro-merge/proofgate/actions/runs/52287918338)
+  and `Proofgate Demo` run
+  [52287918197](https://github.com/Soro-merge/proofgate/actions/runs/52287918197)
+  success.
+- Date-nit fix `e61e11111f16ccadc7f9fc69d3f0e436511a318c` (`ROADMAP.md` updated
+  to 2026-12-28; `docs/field-reports/real-scans-v3.md` notes totals reconciled
+  2026-12-28): doc links 101 checked / 0 broken in 32 files, schemas 8 files /
+  4 schemas / 0 errors; `ci` run
+  [52403597732](https://github.com/Soro-merge/proofgate/actions/runs/52403597732)
+  and `Proofgate Demo` run
+  [52403597662](https://github.com/Soro-merge/proofgate/actions/runs/52403597662)
+  success.
