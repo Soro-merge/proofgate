@@ -65,7 +65,8 @@ what is actually verified on disk.
   2 + 3 + 21), `cargo fmt --all -- --check` exit 0,
   `cargo clippy -p guard --all-targets -- -D warnings` exit 0,
   `python scripts/validate-schemas.py` 8 files / 4 schemas / 0 errors,
-  `python scripts/check-doc-links.py` 95 checked / 0 broken,
+  `python scripts/check-doc-links.py` 95 checked / 0 broken (P4 baseline;
+  101 in the reconciliation batch below),
   `bash scripts/demo.sh` exit 0, `scripts/demo.ps1` exit 0.
 - GitHub Actions on `e3571a9` (push): `ci` run
   [52048644351](https://github.com/Soro-merge/proofgate/actions/runs/52048644351)
@@ -76,3 +77,34 @@ what is actually verified on disk.
 - No CLI, schema, contract, prebuilt wasm, release asset or frozen evidence
   file was changed by P4; `guard 3.0.0` and the `v3.0.0` release stay as they
   were.
+
+## Audit trail — P4 reconciliation batch (2026-12-28)
+
+- `aa21fbd2122cd178209b8109f18775521e5fc7f6` — 8 modified files:
+  `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `crates/guard/tests/cli.rs`,
+  `docs/field-reports/real-scans-v3.md`, `docs/submission.md`,
+  `scripts/check-doc-links.py`, `scripts/corpus-scan-v3.py`. Adopts the
+  regenerated corpus report (21 TP / 221 FP, 91.3% FP; alternatives and
+  108-vs-107 `.rs` note disclosed), repairs report links, aligns G4/G11/G13
+  and CHANGELOG totals, makes the harness date dynamic with `--evidence-out`
+  documented, pins `--today 2026-12-23` in the policy-check CLI test, fixes the
+  composite-action ref and adds the corpus-scan note to `docs/submission.md`.
+- Local verification before push: `cargo test --workspace` 114 passed / 0
+  failed (70 guard unit + 18 CLI + 2 + 3 + 21),
+  `cargo fmt --all -- --check` exit 0,
+  `cargo clippy --workspace --all-targets -- -D warnings` exit 0,
+  `python scripts/validate-schemas.py` 8 files / 4 schemas / 0 errors,
+  `python scripts/check-doc-links.py` 101 checked / 0 broken in 32 files,
+  `C:\Program Files\Git\bin\bash.exe scripts/demo.sh` exit 0,
+  `scripts/demo.ps1` exit 0.
+- GitHub Actions on `aa21fbd` (push): `ci` run
+  [52287476445](https://github.com/Soro-merge/proofgate/actions/runs/52287476445)
+  success; `Proofgate Demo` run
+  [52287476339](https://github.com/Soro-merge/proofgate/actions/runs/52287476339)
+  success (8/8).
+- Fresh blind judges on P4 snapshots scored **90.5/100 BLOCK** on `31c8d05`,
+  **89/100 BLOCK** pre-reconciliation and **86.5/100 BLOCK** mid-reconciliation;
+  the remaining gaps are G3/G13 heuristic scanner, G5 contracts, G6 traction,
+  G12 audit and next-wave tests, not documentation. No CLI, schema, contract,
+  prebuilt wasm, release asset or frozen evidence changed; version stays
+  3.0.0.
