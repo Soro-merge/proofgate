@@ -1,6 +1,6 @@
 # Field Report - `guard 3.0.0` Real-World Corpus Scans (Proofgate G4)
 
-Scan runs: **2026-12-25**; final full rerun with base-vs-base control scans: **2026-12-27**. Report compiled: **2026-12-27**.
+Scan runs: **2026-12-25**; final full rerun with base-vs-base control scans: **2026-12-27**. Report compiled: **2026-12-27**; totals reconciled **2026-12-28**.
 
 - **Scanner:** `target\release\guard.exe`, `guard 3.0.0` (the shipped release binary, run as-is), SHA-256 `e31dab2cb637421fdeb6e800b9dc82ce3cb05adaaeb2b716571eb4ce3f2c5489`.
 - **Harness:** [`scripts/corpus-scan-v3.py`](../../scripts/corpus-scan-v3.py) (548 lines, SHA-256 `c04d60f7b4de3c99ffa1ee57f8cd2282395965e1829d58cb06bfe343acf41369`).

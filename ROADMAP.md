@@ -1,6 +1,6 @@
 # Proofgate roadmap — living plan and audit trail
 
-Updated 2026-12-27. This is the living roadmap for the repository: every item
+Updated 2026-12-28. This is the living roadmap for the repository: every item
 has an owner artifact, a verification (command or observation) and a status
 (`DONE`, `PARTIAL`, `NOT DONE`, `BROKEN`, or `BLOCKED` on an external party).
 An item is ticked `DONE` only when its real output exists in the repository or
