@@ -707,6 +707,8 @@ fn policy_init_creates_starter_and_refuses_overwrite() {
         s(&baseline),
         "--candidate",
         s(&candidate),
+        "--today",
+        "2026-12-23",
     ]);
     assert_eq!(
         run.code,

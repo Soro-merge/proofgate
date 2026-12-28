@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check local Markdown links in the docs (offline, stdlib only).
 
-Scans README.md, CHANGELOG.md, CONTRIBUTING.md, docs/**/*.md and
-schemas/README.md (if present); ignores http(s)/mailto links, pure anchors and
+Scans README.md, CHANGELOG.md, CONTRIBUTING.md, ROADMAP.md, docs/**/*.md and
+any *.md under schemas/, examples/, fixtures/ and deployments/; ignores
+http(s)/mailto links, pure anchors and
 links inside fenced code blocks. Also verifies that JSON Schema `$schema`
 URLs are not checked (they are remote by design). Exit 0 when every local link
 resolves to a file or directory in the repository.
@@ -27,13 +28,13 @@ def markdown_files() -> list[pathlib.Path]:
     docs = ROOT / "docs"
     if docs.exists():
         for p in sorted(docs.rglob("*.md")):
-            if not any(part in SKIP_DIRS for part in p.parts):
+            if not any(part in SKIP_DIRS for part in p.relative_to(ROOT).parts):
                 files.append(p)
-    for extra in ("schemas", "examples", "fixtures"):
+    for extra in ("schemas", "examples", "fixtures", "deployments"):
         d = ROOT / extra
         if d.exists():
             for p in sorted(d.rglob("*.md")):
-                if not any(part in SKIP_DIRS for part in p.parts):
+                if not any(part in SKIP_DIRS for part in p.relative_to(ROOT).parts):
                     files.append(p)
     return files
 

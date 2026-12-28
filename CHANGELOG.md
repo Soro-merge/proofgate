@@ -11,7 +11,7 @@ Release tags carry suffixes (`v1.0.0-hackathon`, `v1.1.0-hardening`); the
 ## [Unreleased] - 2026-12-25 (post-3.0.0 judge-gap hardening; version stays 3.0.0)
 
 No CLI behaviour, schema, contract, prebuilt wasm, release asset or frozen
-evidence changes; `guard` remains 3.0.0. Roadmap items G1–G12 are tracked in
+evidence changes; `guard` remains 3.0.0. Roadmap items G1–G13 are tracked in
 `ROADMAP.md`.
 
 ### Added
@@ -26,9 +26,10 @@ evidence changes; `guard` remains 3.0.0. Roadmap items G1–G12 are tracked in
   run as a new `ci.yml` step after schema validation.
 - `scripts/corpus-scan-v3.py`, `docs/field-reports/real-scans-v3.md` and
   `docs/field-reports/real-scans-v3-results.json` — real `guard 3.0.0` corpus
-  scan over 20 pinned public Soroban repository pairs with per-finding
-  TP/FP/UNCLEAR labels (reproducible harness; 18 scanned, 2 parse failures
-  recorded as failures, 242 findings: 31 TP / 211 FP).
+  scan over 20 pinned public Soroban repository pairs with manual per-finding
+  TP/FP/UNCLEAR labels in the report (raw per-repo output in the JSON;
+  reproducible harness; 18 scanned, 2 parse failures recorded as failures,
+  242 findings: 21 TP / 221 FP).
 - `ROADMAP.md` — living roadmap: shipped phases P1–P3, judge-gap items G1–G13,
   known limits.
 - `docs/positioning.md` — problem, honest comparison vs audits / multisig +

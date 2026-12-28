@@ -157,8 +157,10 @@ addendum into Build 55387 (the agent cannot edit the DoraHacks page).
 - **Release:** `v3.0.0` — https://github.com/Soro-merge/proofgate/releases/tag/v3.0.0
   (12 assets: guard CLI for Linux/Windows/macOS x86_64 + macOS arm64 with
   SHA-256 files, 3 prebuilt wasms, `SHA256SUMS.txt`; `releases/latest` = `v3.0.0`).
-- **Version:** `guard 3.0.0`; `cargo test -p guard` 70 passed, 0 failed;
-  `cargo fmt` / `cargo clippy -D warnings` clean.
+- **Version:** `guard 3.0.0`; `cargo test -p guard` 70 passed, 0 failed at the
+  `v3.0.0` tag (88 guard tests after the post-release P4 CLI tests; workspace
+  `cargo test --workspace` 114 passed); `cargo fmt` / `cargo clippy -D warnings`
+  clean.
 - **Scanner v3 (10 rules):** transitive authorisation resolved through helper
   calls across the project; reachability-aware `upgrade-unprotected`;
   test-only code excluded (`#[cfg(test)]`, `tests/`, `tests.rs`/`test.rs`);
@@ -170,7 +172,7 @@ addendum into Build 55387 (the agent cannot edit the DoraHacks page).
   (`--format sarif` / `--sarif-out`, 20-rule catalogue, waived findings as
   suppressions, wasm changes as results) plus a Markdown step summary
   (`--format markdown` / `--summary-out`) for CI job summaries.
-- **CI-native composite action:** `.github/actions/proofgate@v3.0.0` now exposes
+- **CI-native composite action:** `Soro-merge/proofgate/.github/actions/proofgate@v3.0.0` now exposes
   `policy-sarif-path` and `policy-summary-path`, uploads the policy SARIF and
   summary in the artifact and appends the summary to `$GITHUB_STEP_SUMMARY`.
 - **Published JSON Schemas:** four strict Draft 2020-12 schemas
@@ -189,6 +191,11 @@ addendum into Build 55387 (the agent cannot edit the DoraHacks page).
   job that downloads the published v3.0.0 Linux binary), Pages 51632363924
   (success), `release` 51633569544 (success, 12 assets). Final docs commit
   `3d1e15c`: `ci` 51640935547 success, Demo 51640935512 success.
+- **Post-release corpus scan (G4, 2026-12-27):** `docs/field-reports/real-scans-v3.md`
+  covers 20 pinned public Soroban repository pairs (18 scanned, 2 exit-2 parse
+  failures recorded as failures): 242 findings, 21 TP / 221 FP (91.3% FP;
+  strict-location and loose alternatives disclosed in the report); raw per-repo
+  output committed in `docs/field-reports/real-scans-v3-results.json`.
 - **What did not change:** the `v1.0.0-hackathon` tag and release, v1 spike
   contracts, `deployments/testnet.json`, `docs/evidence/testnet.md`, the
   historical field reports and recorded demo media (`docs/media/proofgate-demo*`,

@@ -196,7 +196,7 @@ Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage, IO or parse/
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo build --release -p guard                       # CLI (3.0.0; 70 guard tests)
+cargo build --release -p guard                       # CLI (3.0.0; 88 guard tests: 70 unit + 18 CLI)
 cargo build --release -p registry -p registry-timelock -p guarded -p candidate --target wasm32v1-none
 ```
 

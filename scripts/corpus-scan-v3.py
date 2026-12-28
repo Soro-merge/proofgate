@@ -23,7 +23,9 @@ Requirements: git on PATH, guard.exe built at target/release/guard.exe
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import concurrent.futures
+from datetime import datetime, timezone
 import hashlib
 import io
 import json
@@ -339,6 +341,14 @@ def scan_one(entry: dict, args, guard: Path, work: Path, results_dir: Path):
             record["summary"] = rep.get("summary")
             record["report_digest"] = rep.get("report_digest")
             record["findings"] = rep.get("findings", [])
+            record["ok"] = True
+        else:
+            record["verdict"] = None
+            record["findings"] = []
+            record["ok"] = False
+            record["error"] = (
+                stderr.strip() or f"guard emitted no JSON report (exit {p.returncode})"
+            )
 
         if args.self_scan:
             # Control: scan the baseline tree against itself. Any finding here is
@@ -372,11 +382,63 @@ def scan_one(entry: dict, args, guard: Path, work: Path, results_dir: Path):
 
         if not args.keep_trees:
             shutil.rmtree(work / "trees" / s, ignore_errors=True)
-        record["ok"] = True
     except Exception as exc:
         record["ok"] = False
         record["error"] = str(exc)
     return record
+
+
+EVIDENCE_NOTE = (
+    "Raw guard 3.0.0 results from scripts/corpus-scan-v3.py on 20 pinned real-world "
+    "Soroban repo pairs. Classification of each finding (TP/FP) is manual and lives in "
+    "docs/field-reports/real-scans-v3.md. exit_code 2 = scan failed (parse error)."
+)
+
+
+def consolidate(records, version, digest):
+    """Build the committed evidence document (docs/field-reports/real-scans-v3-results.json)."""
+    results = []
+    for r in sorted(records, key=lambda x: [e["repo"] for e in REPOS].index(x["repo"]) if x["repo"] in [e["repo"] for e in REPOS] else 999):
+        findings = r.get("findings") or []
+        ok = bool(r.get("ok"))
+        item = {
+            "repo": r["repo"],
+            "url": r.get("url") or f"https://github.com/{r['repo']}",
+            "pair_kind": r.get("kind", ""),
+            "base_ref": r.get("base_ref", ""),
+            "cand_ref": r.get("cand_ref", ""),
+            "base_sha": r.get("base_sha"),
+            "cand_sha": r.get("cand_sha"),
+            "base_date": r.get("base_date"),
+            "cand_date": r.get("cand_date"),
+            "cand_subject": r.get("cand_subject"),
+            "changed_rs_files": r.get("changed_rs_files") or [],
+            "exit_code": r.get("exit_code"),
+            "ok": ok,
+            "verdict": r.get("verdict"),
+        }
+        if ok:
+            item["summary"] = r.get("summary")
+            item["report_digest"] = r.get("report_digest")
+            item["findings"] = findings
+        if r.get("stderr"):
+            item["stderr"] = r["stderr"]
+        if not ok:
+            item["error"] = r.get("error", "")
+        item["finding_count"] = len(findings)
+        item["rules"] = dict(sorted(Counter(f.get("rule", "") for f in findings).items()))
+        results.append(item)
+    return {
+        "schema": "proofgate-corpus-v3/1",
+        "note": EVIDENCE_NOTE,
+        "tool": "guard",
+        "version": version,
+        "guard_sha256": digest,
+        "scan_platform": sys.platform,
+        "python": sys.version.split()[0],
+        "repo_count": len(results),
+        "results": results,
+    }
 
 
 def main():
@@ -396,6 +458,12 @@ def main():
         help="also run guard with baseline==base tree (control for baseline-independent findings)",
     )
     ap.add_argument("--jobs", type=int, default=1, help="parallel repositories (default 1)")
+    ap.add_argument(
+        "--evidence-out",
+        default=None,
+        help="write the consolidated evidence JSON (schema proofgate-corpus-v3/1) for this run's "
+        "pairs; use on a full run to regenerate docs/field-reports/real-scans-v3-results.json",
+    )
     args = ap.parse_args()
 
     guard = Path(args.guard).resolve()
@@ -437,13 +505,21 @@ def main():
         "tool": "guard",
         "version": version,
         "guard_sha256": digest,
-        "date": "2026-12-25",
+        "date": datetime.now(timezone.utc).date().isoformat(),
         "scan_platform": sys.platform,
         "python": sys.version.split()[0],
         "results": records,
     }
     summary_path = results_dir / "summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    if args.evidence_out:
+        evidence_path = Path(args.evidence_out)
+        evidence_path.parent.mkdir(parents=True, exist_ok=True)
+        evidence_path.write_text(
+            json.dumps(consolidate(records, version, digest), indent=1, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        print(f"evidence json: {evidence_path}")
 
     print("\n=== Summary ===")
     total_findings = 0
@@ -459,9 +535,13 @@ def main():
             f"findings={n} self_scan_findings={self_n} rs_changed={len(r['changed_rs_files'])} "
             f"({r['base_sha'][:8]}..{r['cand_sha'][:8]})"
         )
-    print(f"repositories scanned: {len(records)}; total findings: {total_findings}")
+    failed = [r["repo"] for r in records if not r.get("ok")]
+    print(f"repositories scanned: {len(records) - len(failed)} of {len(records)}; total findings: {total_findings}")
+    if failed:
+        print("pairs that failed (no JSON verdict, recorded as failures): " + ", ".join(failed))
     print(f"summary json: {summary_path}")
-    return 0
+    # Non-zero when any pair failed (exit 2 / clone error) so CI shells notice.
+    return 0 if not failed else 1
 
 
 if __name__ == "__main__":
