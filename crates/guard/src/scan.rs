@@ -5,6 +5,16 @@
 //! upgrade paths and storage/enum variant drift. v3 resolves authorisation
 //! through helper calls across the tree, excludes test-only code, checks
 //! upgrade reachability, and detects same-arity entry-point type changes.
+//! The G13 next wave tracks the `impl` block each function belongs to, so
+//! functions pair with their same-type counterpart instead of the first
+//! same-name function in the file, and move/rename resolution is scoped to
+//! the crate that owns the file (a same-signature function in another crate
+//! does not excuse a removed entry point). When any scanned function is in a
+//! `#[contractimpl]` block, entrypoint rules only consider methods of
+//! `#[contractimpl]` blocks (inherent `pub fn` or trait-impl methods, which
+//! have no `pub`); free helpers are ignored. Trees with no `#[contractimpl]`
+//! keep the legacy `pub fn` entrypoint rule so synthetic fixtures and tests
+//! stay stable.
 //! They do not attempt to recover storage layouts from compiled wasm (the
 //! deployed-spec problem is separate).
 
@@ -32,6 +42,18 @@ pub struct FnInfo {
     pub line: usize,
     /// Function body (sanitised, comments and string bodies stripped).
     pub body: String,
+    /// Normalised type of the `impl` block this function is defined in
+    /// (`None` for free functions and trait declarations). Pairing prefers a
+    /// same-name function in the same `impl` block, which keeps trait methods
+    /// and inherent helpers that share a name from being mispaired.
+    pub impl_target: Option<String>,
+    /// True when the function is defined inside an `impl` block annotated
+    /// `#[contractimpl]`: the blocks Soroban exports as contract entry points.
+    pub in_contractimpl: bool,
+    /// True for methods of a trait impl (`impl Trait for Type`). Inside a
+    /// `#[contractimpl]` block these are contract entry points even without
+    /// `pub`, because trait impl methods cannot carry `pub`.
+    pub is_trait_impl: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +72,11 @@ pub struct SourceFile {
     /// hash equals its baseline counterpart is byte-identical, so no diff rule
     /// may fire on it.
     pub content_hash: String,
+    /// Slash-separated path of the nearest ancestor directory (relative to
+    /// the scan root) holding a `Cargo.toml`: the crate this file belongs to.
+    /// Empty when no `Cargo.toml` exists between the file and the root, in
+    /// which case move resolution falls back to the whole tree.
+    pub crate_root: String,
     pub functions: Vec<FnInfo>,
     pub enums: Vec<EnumInfo>,
 }
@@ -669,6 +696,7 @@ fn parse_return_type(text: &str, close_paren: usize) -> String {
 }
 
 pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
+    let impls = extract_impls(text);
     let mut fns = Vec::new();
     let mut search = 0;
     while let Some(rel) = text[search..].find("fn ") {
@@ -709,6 +737,10 @@ pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
             None => (Vec::new(), String::new()),
         };
         let params = param_types.len();
+        let blk = impls.iter().find(|blk| pos > blk.start && pos < blk.end);
+        let impl_target = blk.map(|blk| blk.target.clone());
+        let in_contractimpl = blk.is_some_and(|blk| blk.in_contractimpl);
+        let is_trait_impl = blk.is_some_and(|blk| blk.is_trait_impl);
         fns.push(FnInfo {
             name,
             is_pub,
@@ -719,10 +751,185 @@ pub fn extract_functions(text: &str) -> Result<Vec<FnInfo>> {
             has_update_current_contract: body.contains("update_current_contract"),
             line: line_of(text, pos),
             body,
+            impl_target,
+            in_contractimpl,
+            is_trait_impl,
         });
         search = end.max(pos + 3);
     }
     Ok(fns)
+}
+
+/// One located `impl` item: the byte range of its brace group, the
+/// normalised type it implements and whether it is a `#[contractimpl]` block
+/// or a trait impl.
+struct ImplBlock {
+    start: usize,
+    end: usize,
+    target: String,
+    in_contractimpl: bool,
+    is_trait_impl: bool,
+}
+
+/// True when the `impl` keyword at `pos` is directly preceded (ignoring
+/// whitespace and other attributes) by a `#[contractimpl]` or
+/// `#[contractimpl(...)]` attribute.
+fn preceded_by_contractimpl(text: &str, pos: usize) -> bool {
+    let bytes = text.as_bytes();
+    let mut end = pos;
+    loop {
+        while end > 0 && (bytes[end - 1] as char).is_whitespace() {
+            end -= 1;
+        }
+        if end == 0 || bytes[end - 1] != b']' {
+            return false;
+        }
+        // Find the matching `[` for this attribute group (depth handles
+        // nested brackets such as `#[contractimpl(contracttrait)]`).
+        let mut depth = 0usize;
+        let mut i = end - 1;
+        let mut start = None;
+        loop {
+            match bytes[i] {
+                b']' => depth += 1,
+                b'[' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        start = Some(i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            if i == 0 {
+                break;
+            }
+            i -= 1;
+        }
+        let Some(start) = start else {
+            return false;
+        };
+        if start == 0 || bytes[start - 1] != b'#' {
+            return false;
+        }
+        let attr = &text[start + 1..end - 1];
+        let attr_name = attr
+            .split(|c: char| c == '(' || c.is_whitespace() || c == ':')
+            .next()
+            .unwrap_or("");
+        if attr_name == "contractimpl" {
+            return true;
+        }
+        end = start - 1;
+    }
+}
+
+/// Locate every `impl` item in sanitised source. Occurrences without a
+/// balanced brace group (arbitrary input) are skipped so parsing never fails
+/// on them.
+fn extract_impls(text: &str) -> Vec<ImplBlock> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while let Some(rel) = text[i..].find("impl") {
+        let pos = i + rel;
+        i = pos + 4;
+        // Bare keyword only: `ImplTrait`, `impl_blocks`, `#impl` do not count.
+        if pos > 0 {
+            let prev = bytes[pos - 1];
+            if prev.is_ascii_alphanumeric() || prev == b'_' || prev == b'#' {
+                continue;
+            }
+        }
+        if bytes
+            .get(i)
+            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        {
+            continue;
+        }
+        let Ok((_, close)) = braced_body(text, pos) else {
+            continue;
+        };
+        let Some(open_rel) = text[pos..].find('{') else {
+            continue;
+        };
+        let open = pos + open_rel;
+        let head = &text[pos + 4..open];
+        let (target, is_trait_impl) = normalise_impl_target(head);
+        out.push(ImplBlock {
+            start: pos,
+            end: close,
+            target,
+            in_contractimpl: preceded_by_contractimpl(text, pos),
+            is_trait_impl,
+        });
+        i = close + 1;
+    }
+    out
+}
+
+/// Normalise the `impl` head into a pairing key: drop the generic parameter
+/// list right after `impl`, cut `where` clauses, split trait impls at the
+/// last top-level ` for `, then reduce each side to its last path segment
+/// with generic arguments cut. `impl Vault`, `impl super::Vault` and
+/// `impl crate::storage::Vault` all normalise to `Vault`; a trait impl keeps
+/// the trait side so `impl Vault` and `impl FungibleToken for Vault` get
+/// different keys (their same-name functions must not be paired). The second
+/// return value is true for trait impls.
+fn normalise_impl_target(head: &str) -> (String, bool) {
+    let mut rest = head.trim();
+    if rest.starts_with('<') {
+        let mut depth = 0usize;
+        let mut end = 0usize;
+        for (idx, ch) in rest.char_indices() {
+            match ch {
+                '<' => depth += 1,
+                '>' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        end = idx + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        rest = &rest[end..];
+    }
+    if let Some(rel) = rest.find(" where ") {
+        rest = &rest[..rel];
+    }
+    // Trait impls: split at the last top-level ` for `.
+    let mut split = None;
+    for (idx, _) in rest.match_indices(" for ") {
+        let before = &rest[..idx];
+        let paren = before
+            .matches('(')
+            .count()
+            .saturating_sub(before.matches(')').count());
+        let angle = before
+            .matches('<')
+            .count()
+            .saturating_sub(before.matches('>').count());
+        if paren == 0 && angle == 0 {
+            split = Some(idx);
+        }
+    }
+    let (trait_side, type_side) = match split {
+        Some(f) => (&rest[..f], &rest[f + 5..]),
+        None => ("", rest),
+    };
+    let norm = |side: &str| -> String {
+        let trimmed = side.trim();
+        let seg = trimmed.rsplit("::").next().unwrap_or(trimmed).trim();
+        seg.split('<').next().unwrap_or(seg).trim().to_string()
+    };
+    let ty = norm(type_side);
+    if trait_side.trim().is_empty() {
+        (ty, false)
+    } else {
+        (format!("{}:{}", norm(trait_side), ty), true)
+    }
 }
 
 /// Split an enum body on commas that are not nested inside `<...>`, `(...)`,
@@ -892,6 +1099,67 @@ fn has_tests_dir_component(rel_path: &Path) -> bool {
         .any(|comp| matches!(comp, std::path::Component::Normal(c) if c == "tests"))
 }
 
+/// Slash-separated path of the nearest ancestor directory of `rel` (relative
+/// to `root`) that holds a `Cargo.toml`: the crate the file belongs to.
+/// Empty when no `Cargo.toml` exists between the file and the root, in which
+/// case move resolution falls back to the whole tree (single-crate trees and
+/// ad-hoc test trees behave exactly as before).
+fn crate_root_of(root: &Path, rel: &Path) -> String {
+    let mut prefix = PathBuf::new();
+    let mut found = String::new();
+    for comp in rel.components() {
+        if !matches!(comp, std::path::Component::Normal(_)) {
+            continue;
+        }
+        prefix.push(comp);
+        if root.join(&prefix).join("Cargo.toml").is_file() {
+            found = prefix.to_string_lossy().replace('\\', "/");
+        }
+    }
+    found
+}
+
+/// Relative paths (slash-separated) of every directory under `root` that
+/// holds a `Cargo.toml`, using the same directory exclusions as
+/// `read_sources`. Used to tell a renamed/removed crate (manifest gone) from
+/// a crate that still exists in the candidate tree.
+fn crate_dirs(root: &Path) -> HashSet<String> {
+    let mut crates = HashSet::new();
+    crates.insert(String::new());
+    let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
+    while let Some((dir, rel)) = stack.pop() {
+        if dir.join("Cargo.toml").is_file() {
+            crates.insert(rel.clone());
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if name.is_empty()
+                || name.starts_with('.')
+                || name == "target"
+                || name == "tests"
+                || name == "fuzz"
+                || name == "benches"
+            {
+                continue;
+            }
+            let child = if rel.is_empty() {
+                name.to_string()
+            } else {
+                format!("{rel}/{name}")
+            };
+            stack.push((path, child));
+        }
+    }
+    crates
+}
+
 fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
     let mut files = Vec::new();
     let mut stack: Vec<PathBuf> = vec![root.to_path_buf()];
@@ -931,12 +1199,14 @@ fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
                 let text = sanitise(&raw);
                 let text = blank_out_cfg_items(&text);
                 let rel = rel_path.to_string_lossy().replace('\\', "/");
+                let crate_root = crate_root_of(root, &rel_path);
                 let functions =
                     extract_functions(&text).with_context(|| format!("parsing {rel}"))?;
                 let enums = extract_enums(&text).with_context(|| format!("parsing {rel}"))?;
                 files.push(SourceFile {
                     rel,
                     content_hash,
+                    crate_root,
                     functions,
                     enums,
                 });
@@ -1013,27 +1283,83 @@ fn compute_auth_enforcing(functions: &[&FnInfo]) -> Vec<bool> {
     is_auth
 }
 
-/// True when the candidate tree contains a `pub fn` with exactly this
+/// Contract-entry-point predicate. When `gate_on_contractimpl` is true (the
+/// tree declares at least one `#[contractimpl]` block) only functions inside
+/// a `#[contractimpl]` block count: a `pub fn` there, or any method of a
+/// trait impl (trait impl methods cannot carry `pub`). Free helpers and
+/// inherent helper impls are then out of scope for entry-point rules. When no
+/// `#[contractimpl]` exists anywhere in the tree (small synthetic fixtures),
+/// the older `pub fn` rule is kept so single-file inputs still work.
+fn is_entry_point(f: &FnInfo, gate_on_contractimpl: bool) -> bool {
+    if f.name == "__constructor" {
+        return false;
+    }
+    if !gate_on_contractimpl {
+        return f.is_pub;
+    }
+    f.in_contractimpl && (f.is_pub || f.is_trait_impl)
+}
+
+/// True when the candidate tree contains an entry point with exactly this
 /// signature (name, parameter count, normalised parameter types and return
 /// type). Used to tell a moved entry point from a removed one: a baseline
-/// entry point that reappears verbatim somewhere else in the candidate tree
-/// was moved, not deleted, and must not be reported.
+/// entry point that reappears verbatim elsewhere in the candidate tree was
+/// moved, not deleted, and must not be reported. When `crate_root` is
+/// non-empty and that crate still exists in the candidate tree, the search is
+/// scoped to it: a same-signature function in a *different* crate of the same
+/// repository is a different contract's entry point, not proof that this one
+/// survived. A crate that disappeared entirely (a package rename, such as
+/// `pulse_token` -> `stellar_trade_token`) falls back to the whole tree so
+/// the renamed contract's entry points are still recognised as moved.
+#[allow(clippy::too_many_arguments)]
 fn candidate_has_signature(
     cand: &[SourceFile],
+    cand_crates: &HashSet<String>,
     name: &str,
     params: usize,
     param_types: &[String],
     return_type: &str,
+    crate_root: &str,
+    gate_on_contractimpl: bool,
 ) -> bool {
-    cand.iter().any(|sf| {
-        sf.functions.iter().any(|g| {
-            g.is_pub
-                && g.name == name
-                && g.params == params
-                && g.param_types == param_types
-                && g.return_type == return_type
+    let crate_present = crate_root.is_empty() || cand_crates.contains(crate_root);
+    cand.iter()
+        .filter(|sf| !crate_present || crate_root.is_empty() || sf.crate_root == crate_root)
+        .any(|sf| {
+            sf.functions.iter().any(|g| {
+                is_entry_point(g, gate_on_contractimpl)
+                    && g.name == name
+                    && g.params == params
+                    && g.param_types == param_types
+                    && g.return_type == return_type
+            })
         })
-    })
+}
+
+/// Pair a baseline entry point with its candidate counterpart: prefer the
+/// same-name function inside the same `impl` block (the same implementing
+/// type) and fall back to the first same-name function in the file. Name-only
+/// pairing mispairs trait methods with inherent helpers that share a name —
+/// the corpus' dominant false-positive class. Under contract-entry-point
+/// gating only candidate entry points are pairing targets, so a removed entry
+/// point is not matched to a same-name helper outside `#[contractimpl]`.
+fn pair_candidate<'a>(
+    cf: &'a SourceFile,
+    f: &FnInfo,
+    gate_on_contractimpl: bool,
+) -> Option<(usize, &'a FnInfo)> {
+    let eligible = |g: &FnInfo| !gate_on_contractimpl || is_entry_point(g, gate_on_contractimpl);
+    if let Some(target) = &f.impl_target {
+        if let Some(found) = cf.functions.iter().enumerate().find(|(_, g)| {
+            eligible(g) && g.impl_target.as_deref() == Some(target.as_str()) && g.name == f.name
+        }) {
+            return Some(found);
+        }
+    }
+    cf.functions
+        .iter()
+        .enumerate()
+        .find(|(_, g)| eligible(g) && g.name == f.name)
 }
 
 fn finding(
@@ -1092,6 +1418,15 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
         }
         None => HashSet::new(),
     };
+
+    // A tree that uses `#[contractimpl]` anywhere is gated on it: entry-point
+    // rules then fire only for exported contract entry points, not helpers.
+    let gate_on_contractimpl = base
+        .iter()
+        .flat_map(|files| files.iter())
+        .chain(cand.iter())
+        .any(|sf| sf.functions.iter().any(|f| f.in_contractimpl));
+    let cand_crates = crate_dirs(candidate);
 
     let mut findings: Vec<Finding> = Vec::new();
     let mut counters = std::collections::HashMap::<String, usize>::new();
@@ -1161,7 +1496,7 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
             visited[s] = true;
             while let Some(cur) = stack.pop() {
                 let (_, cf) = cand_flat[cur];
-                if cf.is_pub && cf.name != "__constructor" {
+                if is_entry_point(cf, gate_on_contractimpl) {
                     entries.push(cur);
                 }
                 for &prev in &rev[cur] {
@@ -1173,7 +1508,7 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
             }
             entries.sort_unstable();
             entries.dedup();
-            let self_entry = f.is_pub && f.name != "__constructor";
+            let self_entry = is_entry_point(f, gate_on_contractimpl);
             let message = if self_entry || entries.contains(&s) {
                 format!(
                     "`{}` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract",
@@ -1220,17 +1555,21 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                 for f in bf
                     .functions
                     .iter()
-                    .filter(|f| f.is_pub && f.name != "__constructor")
+                    .filter(|f| is_entry_point(f, gate_on_contractimpl))
                 {
-                    // Tree-wide move resolution: an identical pub fn anywhere
-                    // in the candidate tree means the entry point moved, not
-                    // that it was removed.
+                    // Crate-scoped move resolution: an identical entry point in
+                    // the same crate means it moved, not that it was removed. A
+                    // same-signature function in another crate is a different
+                    // contract's entry point and does not excuse the removal.
                     if candidate_has_signature(
                         &cand,
+                        &cand_crates,
                         &f.name,
                         f.params,
                         &f.param_types,
                         &f.return_type,
+                        &bf.crate_root,
+                        gate_on_contractimpl,
                     ) {
                         continue;
                     }
@@ -1254,26 +1593,24 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                 continue;
             }
             for (fi, f) in bf.functions.iter().enumerate() {
-                if !f.is_pub || f.name == "__constructor" {
+                if !is_entry_point(f, gate_on_contractimpl) {
                     continue;
                 }
                 let b_auth = base_auth[base_prefix[bi] + fi];
-                match cf
-                    .functions
-                    .iter()
-                    .enumerate()
-                    .find(|(_, g)| g.name == f.name)
-                {
+                match pair_candidate(cf, f, gate_on_contractimpl) {
                     None => {
-                        // Tree-wide move resolution: an identical pub fn
-                        // anywhere in the candidate tree means the entry
-                        // point moved, not that it was removed.
+                        // Crate-scoped move resolution: an identical entry
+                        // point in the same crate means it moved, not that it
+                        // was removed.
                         if candidate_has_signature(
                             &cand,
+                            &cand_crates,
                             &f.name,
                             f.params,
                             &f.param_types,
                             &f.return_type,
+                            &bf.crate_root,
+                            gate_on_contractimpl,
                         ) {
                             continue;
                         }
@@ -1320,7 +1657,7 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                                 ),
                             ));
                         }
-                        if !g.is_pub {
+                        if f.is_pub && !g.is_pub {
                             let n = next("entrypoint-visibility-changed");
                             findings.push(finding(
                                 "entrypoint-visibility-changed",
@@ -1346,7 +1683,9 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                                 Some(&g.name),
                                 format!("`{}` takes {} parameters in the baseline and {} in the candidate", g.name, f.params, g.params),
                             ));
-                        } else if g.is_pub {
+                        } else if g.is_pub
+                            || (gate_on_contractimpl && g.in_contractimpl && g.is_trait_impl)
+                        {
                             let param_changed = f.param_types != g.param_types;
                             let return_changed = f.return_type != g.return_type;
                             if param_changed || return_changed {
@@ -2459,6 +2798,250 @@ pub fn real() { admin.require_auth(); }
         assert!(
             r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
             "a moved entry point with a changed signature must still be reported: {:?}",
+            r.findings
+        );
+    }
+
+    #[test]
+    fn same_name_functions_in_different_impl_blocks_do_not_mispair() {
+        // An inherent impl and a trait impl of the same type share a function
+        // name. Pairing must match by implementing type, not by the first
+        // same-name function in the file: here both functions are unchanged
+        // and the file only gains a comment, which name-only pairing misreads
+        // as a visibility/auth change.
+        let base = concat!(
+            "impl Vault {\n",
+            "    pub fn mint(env: Env) { let _ = env; }\n",
+            "}\n",
+            "\n",
+            "impl FungibleToken for Vault {\n",
+            "    fn mint(env: Env) { let _ = env; }\n",
+            "}\n"
+        );
+        let cand = format!("{base}// doc comment added so the file hash changes\n");
+        let r = pair_scan(base, &cand);
+        assert!(
+            r.findings.is_empty(),
+            "same-name functions in different impl blocks must not mispair: {:?}",
+            r.findings
+        );
+
+        // A real change inside one impl block is still caught on the right
+        // function: the inherent `pub fn mint` becomes non-pub while the
+        // trait method is untouched.
+        let cand = base.replace(
+            "impl Vault {\n    pub fn mint(env: Env) { let _ = env; }\n}",
+            "impl Vault {\n    fn mint(env: Env) { let _ = env; }\n}",
+        );
+        let r = pair_scan(base, &cand);
+        let vis: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule == "entrypoint-visibility-changed")
+            .collect();
+        assert_eq!(vis.len(), 1, "{:?}", r.findings);
+        assert_eq!(vis[0].function.as_deref(), Some("mint"));
+        assert_eq!(r.summary.medium, 1);
+    }
+
+    #[test]
+    fn move_resolution_is_scoped_to_the_same_crate() {
+        // A same-signature function in a DIFFERENT crate of the same
+        // workspace is a different contract's entry point; it does not excuse
+        // the removal and the finding must still fire.
+        let r = pair_scan_files(
+            &[
+                ("crate_a/Cargo.toml", "[package]\nname = \"crate_a\"\n"),
+                (
+                    "crate_a/src/lib.rs",
+                    "impl C { pub fn pay(env: Env, to: Address) { to.require_auth(); } }",
+                ),
+            ],
+            &[
+                ("crate_a/Cargo.toml", "[package]\nname = \"crate_a\"\n"),
+                ("crate_b/Cargo.toml", "[package]\nname = \"crate_b\"\n"),
+                (
+                    "crate_b/src/lib.rs",
+                    "impl C { pub fn pay(env: Env, to: Address) { to.require_auth(); } }",
+                ),
+            ],
+        );
+        assert!(
+            r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
+            "a removal must not be excused by a same-signature function in another crate: {:?}",
+            r.findings
+        );
+
+        // A move within the SAME crate is still resolved: no finding.
+        let r = pair_scan_files(
+            &[
+                ("crate/Cargo.toml", "[package]\nname = \"c\"\n"),
+                (
+                    "crate/src/old.rs",
+                    "impl C { pub fn pay(env: Env, to: Address) { to.require_auth(); } }",
+                ),
+            ],
+            &[
+                ("crate/Cargo.toml", "[package]\nname = \"c\"\n"),
+                (
+                    "crate/src/lib.rs",
+                    "impl C { pub fn keep(env: Env) { let _ = env; } }",
+                ),
+                (
+                    "crate/src/new.rs",
+                    "impl C { pub fn pay(env: Env, to: Address) { to.require_auth(); } }",
+                ),
+            ],
+        );
+        assert!(
+            !r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
+            "a same-crate move must not be reported: {:?}",
+            r.findings
+        );
+    }
+
+    #[test]
+    fn contractimpl_gating_excludes_helpers_from_entrypoint_rules() {
+        // The tree uses #[contractimpl], so entry-point rules only look at
+        // functions inside #[contractimpl] blocks. A free helper changing
+        // signature or a deleted helper module must not be reported as an
+        // entry-point change.
+        let base_contract = concat!(
+            "pub struct Vault;\n",
+            "#[contractimpl]\n",
+            "impl Vault {\n",
+            "    pub fn pay(env: Env, to: Address) { let _ = (env, to); }\n",
+            "}\n"
+        );
+        let r = pair_scan_files(
+            &[
+                (
+                    "crate/Cargo.toml",
+                    "[package]\nname = \"crate\"\n",
+                ),
+                ("crate/src/lib.rs", base_contract),
+                (
+                    "crate/src/helpers.rs",
+                    "pub fn compute(a: u32, b: u32) -> u32 { a + b }\npub fn legacy_helper(e: &Env) { let _ = e; }\n",
+                ),
+            ],
+            &[
+                (
+                    "crate/Cargo.toml",
+                    "[package]\nname = \"crate\"\n",
+                ),
+                ("crate/src/lib.rs", base_contract),
+                (
+                    "crate/src/helpers.rs",
+                    "pub fn compute(a: u64) -> u64 { a }\n",
+                ),
+            ],
+        );
+        assert!(
+            r.findings.is_empty(),
+            "helper changes outside #[contractimpl] must not fire entry-point rules: {:?}",
+            r.findings
+        );
+    }
+
+    #[test]
+    fn contractimpl_trait_method_without_pub_is_an_entry_point() {
+        // Trait impl methods cannot carry `pub`; inside #[contractimpl] they
+        // are still exported contract entry points, so a type change and a
+        // removal must be reported and not mistaken for a visibility change.
+        let base = concat!(
+            "pub struct Vault;\n",
+            "#[contractimpl]\n",
+            "impl Token for Vault {\n",
+            "    fn transfer(e: &Env, to: Address, amount: i128) { let _ = (e, to, amount); }\n",
+            "    fn paused(e: &Env) -> bool { let _ = e; false }\n",
+            "}\n"
+        );
+        let cand = concat!(
+            "pub struct Vault;\n",
+            "#[contractimpl]\n",
+            "impl Token for Vault {\n",
+            "    fn transfer(e: &Env, to: Address, amount: u64) { let _ = (e, to, amount); }\n",
+            "}\n"
+        );
+        let r = pair_scan(base, cand);
+        let type_changed: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule == "entrypoint-type-changed")
+            .collect();
+        assert_eq!(type_changed.len(), 1, "{:?}", r.findings);
+        assert_eq!(type_changed[0].function.as_deref(), Some("transfer"));
+        let removed: Vec<_> = r
+            .findings
+            .iter()
+            .filter(|f| f.rule == "entrypoint-removed")
+            .collect();
+        assert_eq!(removed.len(), 1, "{:?}", r.findings);
+        assert_eq!(removed[0].function.as_deref(), Some("paused"));
+        assert!(
+            !r.findings
+                .iter()
+                .any(|f| f.rule == "entrypoint-visibility-changed"),
+            "trait impl methods must not trigger visibility findings: {:?}",
+            r.findings
+        );
+    }
+
+    #[test]
+    fn crate_rename_still_resolves_moved_entry_points() {
+        // The whole baseline crate disappears and reappears under a new
+        // directory/package name (pulse_token -> stellar_trade_token). The
+        // entry points moved with it, so nothing is reported.
+        let contract = concat!(
+            "#[contractimpl]\n",
+            "impl C {\n",
+            "    pub fn pay(env: Env, to: Address) { to.require_auth(); }\n",
+            "}\n"
+        );
+        let r = pair_scan_files(
+            &[
+                (
+                    "pulse_token/Cargo.toml",
+                    "[package]\nname = \"pulse_token\"\n",
+                ),
+                ("pulse_token/src/lib.rs", contract),
+            ],
+            &[
+                (
+                    "stellar_trade_token/Cargo.toml",
+                    "[package]\nname = \"stellar_trade_token\"\n",
+                ),
+                ("stellar_trade_token/src/lib.rs", contract),
+            ],
+        );
+        assert!(
+            r.findings.is_empty(),
+            "a renamed crate's moved entry points must not be reported: {:?}",
+            r.findings
+        );
+
+        // When the baseline crate still exists, a same-signature entry point
+        // in another crate is a different contract and does not excuse the
+        // removal.
+        let r = pair_scan_files(
+            &[
+                ("crate_a/Cargo.toml", "[package]\nname = \"crate_a\"\n"),
+                ("crate_a/src/lib.rs", contract),
+            ],
+            &[
+                ("crate_a/Cargo.toml", "[package]\nname = \"crate_a\"\n"),
+                (
+                    "crate_a/src/lib.rs",
+                    "#[contractimpl]\nimpl C { pub fn keep(env: Env) { let _ = env; } }\n",
+                ),
+                ("crate_b/Cargo.toml", "[package]\nname = \"crate_b\"\n"),
+                ("crate_b/src/lib.rs", contract),
+            ],
+        );
+        assert!(
+            r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
+            "a removal in an existing crate must not be excused by another crate: {:?}",
             r.findings
         );
     }

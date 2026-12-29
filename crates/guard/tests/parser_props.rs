@@ -367,3 +367,42 @@ fn random_trait_declarations_skip_bodyless_and_keep_implemented() {
         assert_eq!(names, expected, "source:\n{src}");
     }
 }
+
+#[test]
+fn impl_target_keys_never_panic_and_separate_trait_from_inherent() {
+    // The impl-block tracking that feeds function pairing must never panic on
+    // arbitrary input and must not turn soup into a parse error.
+    let mut rng = Lcg::new(0x5eed_0011);
+    for _ in 0..400 {
+        let len = 1 + rng.below(80);
+        let mut soup = String::new();
+        for _ in 0..len {
+            soup.push_str(SOUP_TOKENS[rng.below(SOUP_TOKENS.len())]);
+        }
+        let clean = sanitise(&soup);
+        let _ = extract_functions(&clean); // Ok or Err both fine; no panic.
+    }
+
+    // An inherent impl and a trait impl of the same type get different keys,
+    // so their same-name functions are never paired with each other.
+    let src = sanitise(
+        "impl Vault { pub fn mint(env: Env) {} }\nimpl FungibleToken for Vault { fn mint(env: Env) {} }",
+    );
+    let fns = extract_functions(&src).unwrap();
+    assert_eq!(fns.len(), 2, "{fns:?}");
+    assert_eq!(fns[0].impl_target.as_deref(), Some("Vault"));
+    assert_eq!(fns[1].impl_target.as_deref(), Some("FungibleToken:Vault"));
+    assert!(!fns[0].in_contractimpl && !fns[1].in_contractimpl);
+    assert!(fns[1].is_trait_impl && !fns[0].is_trait_impl);
+
+    // A #[contractimpl] attribute (even with other attributes between it and
+    // `impl`) marks the block and its functions; free functions never do.
+    let src = sanitise(
+        "#[contractimpl]\n#[allow(unused)]\nimpl Vault { pub fn mint(env: Env) {} }\n#[contractimpl]\nimpl FungibleToken for Vault { fn mint(env: Env) {} }\nfn free(env: Env) {}\n",
+    );
+    let fns = extract_functions(&src).unwrap();
+    assert_eq!(fns.len(), 3, "{fns:?}");
+    assert!(fns[0].in_contractimpl && !fns[0].is_trait_impl);
+    assert!(fns[1].in_contractimpl && fns[1].is_trait_impl);
+    assert!(!fns[2].in_contractimpl && fns[2].impl_target.is_none());
+}
