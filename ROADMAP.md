@@ -77,7 +77,8 @@ frozen v1/v2/v3/v4 evidence untouched; the v5 rerun writes new evidence files on
 | P6.3 | `#[contractimpl]` entrypoint gating (`is_entry_point`; inherent `pub` + trait-impl methods without `pub`; `__constructor` excluded; legacy `pub fn` fallback when no contractimpl exists) | `crates/guard/src/scan.rs` | `contractimpl_gating_excludes_helpers_from_entrypoint_rules`; `contractimpl_trait_method_without_pub_is_an_entrypoint`; corpus v5 removes 15 helper FPs, 4 Reflector cost/version, 2 Pactwright, 2 dapp helpers and 1 `create_share_token`; reports Blend 2, dapp 3 and relocated soroswap trait-impl TPs | DONE (2026-12-29, `55635d6`) |
 | P6.4 | Local gates on `55635d6` | `crates/guard/src/scan.rs`, `crates/guard/tests/parser_props.rs` | `cargo test --workspace` **169 passed / 0 failed** (135 unique; guard 141 executed / 107 unique: 78 unit + 18 CLI + 45 parser_props = 11 property + 34 re-run module tests); `cargo fmt --all -- --check` exit 0; `cargo clippy --workspace --all-targets -- -D warnings` exit 0; vulnerable-fixture digest `a4c68303...` unchanged; links 166/0; schemas 8 files / 4 schemas / 0 errors | DONE (2026-12-29) |
 | P6.5 | v5 corpus rerun (new evidence files only; v3/v4 frozen) | `docs/field-reports/real-scans-v5.md`, `real-scans-v5-results.json` | 20 pairs, 19 valid / 1 exit-2 (QuickLendX malformed source); **26 findings, 26 TP / 0 FP** (precision 100%, was 22.1%), 0 control findings; guard SHA-256 `5e9527b5...`; report + evidence JSON committed | DONE (2026-12-29) |
-| P6.6 | Docs refresh: design statuses, README test counts/report link, CHANGELOG, submission addendum, ROADMAP G3/G4/G10/G13 | `docs/design/v4-ast-analysis.md`, `README.md`, `CHANGELOG.md`, `docs/submission.md`, `ROADMAP.md` | link check and schema validator green; no frozen file modified (diff reviewed) | DONE (2026-12-29) |
+| P6.6 | Docs refresh: design statuses, README test counts/report link, CHANGELOG, submission addendum, ROADMAP G3/G4/G10/G13 | `docs/design/v4-ast-analysis.md`, `README.md`, `CHANGELOG.md`, `docs/submission.md`, `ROADMAP.md` | link check and schema validator green; no frozen file modified (diff reviewed) | DONE (2026-12-29, `de38f4f`) |
+| P6.7 | GitHub Actions verification of the pushed docs/evidence commit | `.github/workflows/` | `ci` run 52512606042 success; `Proofgate Demo` run 52512605873 success (8/8) on `de38f4f` | DONE (2026-12-29) |
 
 
 ## Known limits that are not defects (honest scope)
@@ -193,5 +194,42 @@ frozen v1/v2/v3/v4 evidence untouched; the v5 rerun writes new evidence files on
   module-path resolution, helper-misattribution gating), G3 full `syn` AST pass,
   G5 behavior hardening (frozen wasm; design only), G2 live DoraHacks paste
   (owner-only), G6 external traction and G12 external audit (external). `DONE.md`
+  / `ORBIT_PROJECT_COMPLETE` remain unwritten.
+
+## Audit trail - G13 next wave (2026-12-29)
+
+- Code commit `55635d6` (2 files, +651/-29): impl-block-aware pairing, crate-scoped
+  move resolution with whole-tree crate-rename fallback, `#[contractimpl]`
+  entrypoint gating, module doc, 5 scan regression tests + 1 parser property test
+  extension. Local gates: `cargo test --workspace` **169 passed / 0 failed**
+  (135 unique; guard 141/107: 78 unit + 18 CLI + 45 parser_props = 11 property +
+  34 re-run module tests); `cargo fmt --all -- --check` exit 0; `cargo clippy
+  --workspace --all-targets -- -D warnings` exit 0; vulnerable-fixture digest
+  `a4c68303...` unchanged; links 166/0; schemas 8 files / 4 schemas / 0 errors.
+- v5 corpus rerun (2026-12-29, `--jobs 1 --self-scan`, guard release build SHA-256
+  `5e9527b55aa5f4e03be1ea1c2f8f6f659b01853167a198f5e48bc12ea0582c9f`): 20 pinned
+  pairs, 19 valid / 1 exit-2 (QuickLendX malformed source), **26 findings, 26 TP /
+  0 FP** (6 high / 20 medium; precision 22.1% -> 100%), 0 base-vs-base control
+  findings. All v4 FPs gone (59 same-name, 15 helper), 2 Reflector Beam TPs
+  restored, Blend (2) / soroban-example-dapp (3) / soroswap (1) trait-impl
+  entrypoints now correctly located, 1 real soroban-examples `transfer`
+  type-change TP added, tradehub crate rename still resolves (0 findings).
+- Evidence/docs commit `de38f4f` (9 files, +1636/-59):
+  `docs/field-reports/real-scans-v5.md` + `real-scans-v5-results.json`, ROADMAP
+  G3/G4/G10/G13 + P6, CHANGELOG, README, FEATURE-GUIDE, design statuses,
+  submission addendum, verification index. Doc links 186 checked / 0 broken in 37
+  files; schemas 8 files / 4 schemas / 0 errors. Frozen v1/v2/v3/v4 evidence,
+  `bin/guard.exe`, prebuilt wasms, deployments and version `3.0.0` untouched.
+- GitHub Actions on `de38f4f` (push): `ci` run
+  [52512606042](https://github.com/Soro-merge/proofgate/actions/runs/52512606042)
+  success (all steps, including doc-link check and both demo variants);
+  `Proofgate Demo` run
+  [52512605873](https://github.com/Soro-merge/proofgate/actions/runs/52512605873)
+  success (8/8 jobs).
+- Remaining gaps (honest): G3 full `syn` AST pass, module-path / `pub use`
+  resolution, per-file parse recovery (QuickLendX still exit 2), path-sensitive
+  `require_auth`, wasm storage-key diff, `parse_warnings` schema/version bump;
+  G5 behavior hardening (frozen wasm; design only); G2 live DoraHacks paste
+  (owner-only); G6 external traction and G12 external audit (external). `DONE.md`
   / `ORBIT_PROJECT_COMPLETE` remain unwritten.
 
