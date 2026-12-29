@@ -214,26 +214,34 @@ The 2026-12-18 submission text and the v3.0.0 addendum above are preserved as
 the historical record; the DoraHacks Build 55387 page text itself is managed by
 the owner account and **must be pasted in by the owner** — the agent cannot
 edit the page. This addendum records the 2026-12-29 scanner-precision wave:
-the pragmatic G13 subset is **implemented and tested** on `main` (unreleased;
-`guard 3.0.0`, the `v3.0.0` release assets, prebuilt wasms and all frozen v1/v2/v3
-evidence files are byte-identical), while the full `syn` AST pass, registry
-hardening and the external items remain **PLANNED**.
+the pragmatic G13 subset (`4903ee7`) and its next wave (`55635d6`) are
+**implemented and tested** on `main` (unreleased; `guard 3.0.0`, the `v3.0.0`
+release assets, prebuilt wasms and all frozen v1/v2/v3/v4 evidence files are
+byte-identical), while the full `syn` AST pass, registry hardening and the
+external items remain **PLANNED**.
 
-- **Scanner precision wave (G13 subset shipped → G3 staged):** shipped in
-  `crates/guard/src/scan.rs` with regression tests and 10 deterministic
-  property tests (`crates/guard/tests/parser_props.rs`): literal-aware
-  sanitise (char/byte/raw literals and lifetimes — fixes the `b'{'` exit-2
-  class and preserves line numbers), unchanged-file scoping via sha256 content
-  hashes (kills the 156 control-reproducible false positives), tree-wide
-  move/rename resolution before `entrypoint-removed` (the 50 moved-code FPs),
-  and `fuzz`/`benches` exclusion. The vulnerable-fixture digest is unchanged
-  (byte-identical findings). Still PLANNED: per-file parse recovery,
-  impl-block-aware pairing, `pub use`/module-path resolution and path-sensitive
-  `require_auth` behind a `syn` AST pass — details, phase plan and
-  limitations: [docs/design/v4-ast-analysis.md](design/v4-ast-analysis.md);
-  baseline evidence: [docs/field-reports/real-scans-v3.md](field-reports/real-scans-v3.md);
+- **Scanner precision wave (G13 subset + next wave shipped → G3 staged):**
+  shipped in `crates/guard/src/scan.rs` with regression tests and 11
+  deterministic property tests (`crates/guard/tests/parser_props.rs`):
+  literal-aware sanitise (char/byte/raw literals and lifetimes — fixes the
+  `b'{'` exit-2 class and preserves line numbers), unchanged-file scoping via
+  sha256 content hashes (kills the 156 control-reproducible false positives),
+  impl-block-aware function pairing (`Type` / `Trait:Type`), crate-scoped
+  move/rename resolution with a whole-tree fallback for crate renames, and
+  `#[contractimpl]` entrypoint gating (inherent `pub fn` or trait-impl methods
+  without `pub`; free helpers ignored when any `#[contractimpl]` block is
+  present; legacy `pub fn` rule when none is present), plus `fuzz`/`benches`
+  exclusion. The vulnerable-fixture digest is unchanged (byte-identical
+  findings). **Corpus v5 rerun:** 26 findings, **26 TP / 0 FP** on the 20-pair
+  corpus (was 95 findings, 21 TP / 74 FP in v4; 0 control findings).
+  Still PLANNED: per-file parse recovery, `pub use`/module-path resolution,
+  path-sensitive `require_auth` and the `parse_warnings` schema/version step
+  behind a `syn` AST pass — details, phase plan and limitations:
+  [docs/design/v4-ast-analysis.md](design/v4-ast-analysis.md); baseline
+  evidence: [docs/field-reports/real-scans-v3.md](field-reports/real-scans-v3.md);
   rerun evidence: [docs/field-reports/real-scans-v4.md](field-reports/real-scans-v4.md)
-  (added with the rerun; v3 files stay frozen).
+  and [docs/field-reports/real-scans-v5.md](field-reports/real-scans-v5.md)
+  (added with the reruns; v3/v4 files stay frozen).
 - **Registry hardening (G5):** design for a hardened registry v3 — bind the
   stored admin instead of caller-supplied `admin_id`, cap/replacement
   separation so failed attestations stop consuming receipt slots, a distinct

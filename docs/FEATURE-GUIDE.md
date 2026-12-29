@@ -79,7 +79,14 @@ Order below is the SARIF catalogue order (index = `ruleIndex`).
 | 6 | `entrypoint-visibility-changed` *(v2)* | medium | A public entry point exists in the candidate but is no longer `pub`. |
 | 7 | `entrypoint-signature-changed` | medium | A public entry point parameter count changed between the baseline and the candidate. |
 | 8 | `enum-variant-drift` | medium | A non-`DataKey` enum had variants removed, reordered or inserted mid-list. |
-| 9 | `entrypoint-type-changed` *(v3)* | medium | A public entry point present in both trees kept its parameter count but a normalised parameter type or the return type changed (e.g. `pay(Env, Address, i128)` → `pay(Env, Address, u64)`, `tally() -> i128` → `tally() -> u64`). Whitespace, `self` receivers, `where` clauses and attributes are normalised away; only compared when both sides are `pub`. |
+| 9 | `entrypoint-type-changed` *(v3)* | medium | A public entry point present in both trees kept its parameter count but a normalised parameter type or the return type changed (e.g. `pay(Env, Address, i128)` → `pay(Env, Address, u64)`, `tally() -> i128` → `tally() -> u64`). Whitespace, `self` receivers, `where` clauses and attributes are normalised away; in the v3.0.0 release binaries only compared when both sides are `pub`. |
+
+**Unreleased `main` scanner refinements (after `55635d6`, same `guard 3.0.0` version string; not in the `v3.0.0` release assets):**
+functions are paired by `impl` block first (`Type` for inherent impls, `Trait:Type` for trait impls) before falling back to a name match;
+when any scanned function in the baseline or candidate is inside a `#[contractimpl]` block, entrypoint rules only consider methods of `#[contractimpl]` blocks (inherent `pub fn`, or trait-impl methods without `pub`; `__constructor` excluded) and ignore free helpers;
+when no `#[contractimpl]` block exists anywhere, the legacy `pub fn` entrypoint rule applies (fixtures and synthetic tests unchanged);
+`entrypoint-removed` resolution searches only the candidate crate owning the baseline file when its `Cargo.toml` directory still exists, and falls back to the whole candidate tree when the crate manifest is gone (crate rename).
+Evidence: [`field-reports/real-scans-v5.md`](field-reports/real-scans-v5.md) (26 findings, 26 TP / 0 FP on the 20-pair corpus).
 
 Deliberately compatible (never flagged): new entry points, and enum variants
 appended at the end. Variant payload normalisation strips attributes/comments,

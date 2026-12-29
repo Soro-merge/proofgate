@@ -168,6 +168,7 @@ run 51632363924). v1 evidence: [`docs/verification/e6-dashboard.md`](docs/verifi
 
 **Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged;
 test-only code (`#[cfg(test)]` items, `tests/`/`fuzz/`/`benches/` dirs, `tests.rs`/`test.rs`) is excluded from scanning, and with a baseline the scanner only diffs files whose sha256 content hash changed (identical files never produce findings).
+Unreleased on `main` after `55635d6` (same `guard 3.0.0` string, not in the `v3.0.0` release assets): functions pair within their `impl` block (`Type` for inherent impls, `Trait:Type` for trait impls), entrypoint rules consider only `#[contractimpl]` methods when any `#[contractimpl]` block is present (inherent `pub fn` or trait-impl methods without `pub`), and move resolution is scoped to the owning crate with a whole-tree fallback for crate renames. See [`docs/field-reports/real-scans-v5.md`](docs/field-reports/real-scans-v5.md).
 **Out of scope:** recovering storage layouts from compiled wasm (public interface extraction/diffing
 is available via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
 see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or attestation backend (a **read-only** hosted dashboard now exists at https://soro-merge.github.io/proofgate/ — static page, no backend, no writes; see `docs/verification/e6-dashboard.md`), on-chain waiver enforcement and automatic SARIF upload to GitHub code scanning (the action produces `report.sarif`; the caller wires `github/codeql-action/upload-sarif`).
@@ -196,10 +197,10 @@ Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage, IO or parse/
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo build --release -p guard                       # CLI (3.0.0; guard tests 101 unique / 130 executed:
-                                                     #  73 unit + 18 CLI + 10 property; parser_props re-runs the
-                                                     #  29 scan/report module unit tests via #[path] (39 cases);
-                                                     #  workspace 129 unique / 158 executed)
+cargo build --release -p guard                       # CLI (3.0.0; guard tests 107 unique / 141 executed:
+                                                     #  78 unit + 18 CLI + 11 property; parser_props re-runs the
+                                                     #  34 scan/report module unit tests via #[path] (45 cases);
+                                                     #  workspace 135 unique / 169 executed)
 cargo build --release -p registry -p registry-timelock -p guarded -p candidate --target wasm32v1-none
 ```
 
@@ -239,7 +240,7 @@ docs/positioning.md    problem, competitive positioning, distribution and fundin
 docs/threat-model.md   assets, actors, trust assumptions, attester operations and key-compromise analysis
 ```
 
-Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Roadmap](ROADMAP.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [v3 design contract](docs/design/v3-project-policy.md) · [v2 design contract](docs/design/v2-policy-gate.md) · [Changelog](CHANGELOG.md) · [Verification index](docs/verification/README.md) · [v3 verification](docs/verification/v3-project-policy.md) · [v2 verification](docs/verification/v2-policy-gate.md) · [E6 verification](docs/verification/e6-dashboard.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans v4](docs/field-reports/real-scans-v4.md)  [Real scans v3](docs/field-reports/real-scans-v3.md) · [Real scans v1](docs/field-reports/real-scans.md) · [Positioning](docs/positioning.md) · [Threat model](docs/threat-model.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
+Docs: [Feature guide](docs/FEATURE-GUIDE.md) · [Roadmap](ROADMAP.md) · [Guided tour](docs/tour/onboarding.md) · [Read-only dashboard](https://soro-merge.github.io/proofgate/) · [Dashboard tour (HTML)](docs/tour/dashboard-onboarding.html) · [v3 design contract](docs/design/v3-project-policy.md) · [v2 design contract](docs/design/v2-policy-gate.md) · [Changelog](CHANGELOG.md) · [Verification index](docs/verification/README.md) · [v3 verification](docs/verification/v3-project-policy.md) · [v2 verification](docs/verification/v2-policy-gate.md) · [E6 verification](docs/verification/e6-dashboard.md) · [Testnet evidence](docs/evidence/testnet.md) · [Real scans v5](docs/field-reports/real-scans-v5.md) · [Real scans v4](docs/field-reports/real-scans-v4.md) · [Real scans v3](docs/field-reports/real-scans-v3.md) · [Real scans v1](docs/field-reports/real-scans.md) · [Positioning](docs/positioning.md) · [Threat model](docs/threat-model.md) · [DoraHacks submission](docs/verification/dorahacks-submission.md) · [Contributing](CONTRIBUTING.md) · [Extending](docs/EXTENDING.md)
 
 All product code in this repository was written inside the Stellar Hacks: Full Orbit window
 (2026-12-16 onward). The independent-check architecture is inspired by our earlier static-analysis

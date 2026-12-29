@@ -8,6 +8,68 @@ Release tags carry suffixes (`v1.0.0-hackathon`, `v1.1.0-hardening`); the
 `docs/verification/v2-policy-gate.md`), and `v3.0.0` likewise after CI
 (recorded in `docs/verification/v3-project-policy.md`).
 
+## [Unreleased] - 2026-12-29 (G13 next wave: impl-block pairing, crate-scoped moves, `#[contractimpl]` gating; version stays 3.0.0)
+
+G13 next-wave work on `main` (`55635d6`). No CLI surface, schema, prebuilt wasm,
+contract source or frozen v1/v2/v3/v4 evidence changes; `guard` remains 3.0.0
+and the vulnerable-fixture report digest is byte-identical
+(`a4c68303...`). Workspace tests go from 158 executed / 129 unique to **169
+executed / 135 unique** (guard 141 executed / 107 unique: 78 unit + 18 CLI + 45
+`parser_props` = 11 property tests + 34 re-run scan/report module tests via the
+`#[path]` include).
+
+### Added
+
+- Impl-block-aware function pairing (`crates/guard/src/scan.rs`): `FnInfo`
+  records `impl_target` (`Type` for inherent impls, `Trait:Type` for trait
+  impls), `in_contractimpl` and `is_trait_impl`; `extract_impls` /
+  `preceded_by_contractimpl` map functions to their `impl` block;
+  `pair_candidate` prefers the same impl target. Removes 59 same-name corpus
+  FPs (OpenZeppelin token-extension storage files).
+- Crate-scoped move resolution: `SourceFile.crate_root`, `crate_dirs` and
+  `candidate_has_signature` search only the candidate crate that owns the
+  baseline file when its `Cargo.toml` directory still exists; whole-tree
+  fallback when the crate manifest disappeared (crate rename). Restores 2
+  Reflector TPs missed in v4 and keeps the tradehub crate rename resolved
+  (0 findings).
+- `#[contractimpl]` entrypoint gating: `is_entry_point` recognises inherent
+  `pub fn` and trait-impl methods (which have no `pub`) inside
+  `#[contractimpl]`, excludes `__constructor`, and ignores free helpers
+  whenever any scanned function is in a `#[contractimpl]` block; trees with no
+  `#[contractimpl]` keep the legacy `pub fn` rule (fixtures and synthetic tests
+  stay stable). Removes 15 helper-misattributed FPs (OpenZeppelin governor 6,
+  Pactwright 2, Reflector cost/version 5, dapp helpers 2, soroban-examples
+  `create_share_token` 1) and reports the real trait-impl entrypoints for
+  Blend (2), soroban-example-dapp (3) and soroswap (1 relocation); also exposes
+  1 real soroban-examples `transfer` type-change TP.
+- Regression tests in `crates/guard/src/scan.rs`:
+  `same_name_functions_in_different_impl_blocks_do_not_mispair`,
+  `move_resolution_is_scoped_to_the_same_crate`,
+  `contractimpl_gating_excludes_helpers_from_entrypoint_rules`,
+  `contractimpl_trait_method_without_pub_is_an_entrypoint`,
+  `crate_rename_still_resolves_moved_entry_points`; `parser_props.rs` adds
+  `impl_target_keys_never_panic_and_separate_trait_from_inherent` (11th
+  property test).
+
+### Changed
+
+- Corpus v5 rerun (2026-12-29; `docs/field-reports/real-scans-v5.md` +
+  `real-scans-v5-results.json`; v3/v4 evidence frozen): 20 pinned pairs, 19
+  valid / 1 exit-2 (QuickLendX malformed source), **26 findings, 26 TP / 0 FP**
+  (was 95 findings, 21 TP / 74 FP; precision 22.1% -> 100%), 0 control
+  findings. Every v4 FP eliminated, the 2 Reflector false negatives restored;
+  guard build SHA-256 `5e9527b5...`.
+- Design/status docs refreshed: `docs/design/v4-ast-analysis.md` phase statuses
+  (A/C/D/E/G PARTIAL, B/F NOT DONE), README test counts and v5 report link,
+  `docs/submission.md` addendum, ROADMAP P6 + G3/G4/G10/G13.
+
+### Still open
+
+- G3 full `syn` AST pass, module-path/`pub use` resolution, per-file parse
+  recovery (QuickLendX still exit 2), path-sensitive `require_auth`, wasm
+  storage-key diff; G5 behavior hardening (design only; frozen wasm); G2 live
+  paste (owner-only); G6 traction; G12 external audit.
+
 ## [Unreleased] - 2026-12-29 (P5 scanner-precision wave; version stays 3.0.0)
 
 Owner-granted next-wave work (ROADMAP P5.1–P5.10). No CLI behaviour, schema,
