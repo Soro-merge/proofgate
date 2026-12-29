@@ -38,7 +38,7 @@ executed / 135 unique** (guard 141 executed / 107 unique: 78 unit + 18 CLI + 45
   whenever any scanned function is in a `#[contractimpl]` block; trees with no
   `#[contractimpl]` keep the legacy `pub fn` rule (fixtures and synthetic tests
   stay stable). Removes 15 helper-misattributed FPs (OpenZeppelin governor 6,
-  Pactwright 2, Reflector cost/version 5, dapp helpers 2, soroban-examples
+  Pactwright 2, Reflector `cost.rs` 4, dapp helpers 2, soroban-examples
   `create_share_token` 1) and reports the real trait-impl entrypoints for
   Blend (2), soroban-example-dapp (3) and soroswap (1 relocation); also exposes
   1 real soroban-examples `transfer` type-change TP.

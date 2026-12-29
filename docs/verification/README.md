@@ -1,8 +1,7 @@
 # Verification documents — index
 
-Status as of 2026-12-29 (`guard 3.0.0`, `v3.0.0`; unreleased scanner refinements
-on `main` are recorded in the v5 field report). Frozen historical records are
-kept unchanged; current release evidence lives in the v3 documents.
+Status as of 2026-12-25 (`guard 3.0.0`, `v3.0.0`). Frozen historical records are
+kept unchanged; current evidence lives in the v3 documents.
 
 | Document | Scope | Status |
 | --- | --- | --- |
@@ -23,9 +22,7 @@ Related evidence outside this folder:
 - [`../tour/onboarding.md`](../tour/onboarding.md) — step-by-step CLI/API tour (v3).
 - [`../tour/dashboard-onboarding.html`](../tour/dashboard-onboarding.html) — self-contained dashboard tour.
 - [`../field-reports/real-scans.md`](../field-reports/real-scans.md) — historical `guard 0.1.0` field report.
-- [`../field-reports/real-scans-v3.md`](../field-reports/real-scans-v3.md) — `guard 3.0.0` real-world corpus report (frozen baseline).
-- [`../field-reports/real-scans-v4.md`](../field-reports/real-scans-v4.md) — `guard 3.0.0` corpus rerun after the P5 scanner-precision wave (95 findings, 21 TP / 74 FP; frozen).
-- [`../field-reports/real-scans-v5.md`](../field-reports/real-scans-v5.md) — `guard 3.0.0` corpus rerun after the G13 next wave (26 findings, 26 TP / 0 FP).
+- [`../field-reports/real-scans-v3.md`](../field-reports/real-scans-v3.md) — `guard 3.0.0` real-world corpus report.
 - [`../positioning.md`](../positioning.md) — problem, competitive positioning, distribution and funding options.
 - [`../threat-model.md`](../threat-model.md) — assets, actors, trust assumptions and attester operations.
 - [`../submission.md`](../submission.md) — 2026-12-18 submission text + dated v3.0.0 addendum for the DoraHacks listing.
