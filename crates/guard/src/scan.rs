@@ -8,14 +8,14 @@
 //! They do not attempt to recover storage layouts from compiled wasm (the
 //! deployed-spec problem is separate).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
 use crate::report::{
-    digest_report, Finding, Report, Severity, Summary, REPORT_SCHEMA, TOOL_VERSION,
+    digest_report, sha256_hex, Finding, Report, Severity, Summary, REPORT_SCHEMA, TOOL_VERSION,
 };
 
 #[derive(Debug, Clone)]
@@ -46,58 +46,200 @@ pub struct EnumInfo {
 #[derive(Debug, Clone)]
 pub struct SourceFile {
     pub rel: String,
+    /// sha256 hex of the raw (pre-sanitise) file bytes. A candidate file whose
+    /// hash equals its baseline counterpart is byte-identical, so no diff rule
+    /// may fire on it.
+    pub content_hash: String,
     pub functions: Vec<FnInfo>,
     pub enums: Vec<EnumInfo>,
 }
 
-/// Strip comments and string bodies so brace counting and keyword searches do
-/// not fire inside comments or string literals. Newlines inside comments and
-/// strings are kept so reported line numbers stay exact.
+/// True when a raw-string literal starts at `start`: `r"`, `r#"`, `r##"`,
+/// `br"`, `br#"`, ... (the `b` prefix is optional). Raw identifiers such as
+/// `r#type` do not match because they are not followed by `"`.
+fn is_raw_string_start(bytes: &[u8], start: usize) -> bool {
+    let mut j = start;
+    if bytes.get(j) == Some(&b'b') {
+        j += 1;
+    }
+    if bytes.get(j) != Some(&b'r') {
+        return false;
+    }
+    j += 1;
+    while bytes.get(j) == Some(&b'#') {
+        j += 1;
+    }
+    bytes.get(j) == Some(&b'"')
+}
+
+/// Strip comments, string bodies, char/byte literals and raw strings so brace
+/// counting and keyword searches do not fire inside comments or literals.
+/// Newlines inside comments, strings and unterminated constructs are kept so
+/// reported line numbers stay exact and the newline count of the input is
+/// preserved for arbitrary input. Char literals (`'x'`, `'\''`, `'\u{7b}'`)
+/// and byte-char literals (`b'{'`) are removed whole; raw strings (`r"..."`,
+/// `r#"..."#`, `br#"..."#`) collapse to the same empty `""` placeholder plain
+/// strings use, so no brace or string content leaks into the output.
+/// Lifetimes (`&'a Env`) are preserved: at `'`, a following `\` or a closing
+/// `'` after one byte means a char literal, otherwise an alphanumeric/`_`
+/// start means a lifetime and the quote is kept.
 pub fn sanitise(text: &str) -> String {
     let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let c = bytes[i] as char;
-        let next = if i + 1 < bytes.len() {
-            bytes[i + 1] as char
-        } else {
-            '\0'
-        };
-        if c == '/' && next == '/' {
-            while i < bytes.len() && bytes[i] as char != '\n' {
-                i += 1;
-            }
-        } else if c == '/' && next == '*' {
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+    while i < len {
+        let c = bytes[i];
+        if c == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            // Line comment: drop up to (not including) the newline.
             i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] as char == '*' && bytes[i + 1] as char == '/') {
-                if bytes[i] == b'\n' {
-                    out.push('\n');
-                }
+            while i < len && bytes[i] != b'\n' {
                 i += 1;
             }
-            i = (i + 2).min(bytes.len());
-        } else if c == '"' {
+        } else if c == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            // Block comment: drop the content, keep every newline (also when
+            // the comment is never closed).
+            i += 2;
+            while i < len {
+                let b = bytes[i];
+                if b == b'\n' {
+                    out.push('\n');
+                    i += 1;
+                } else if b == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                    i += 2;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+        } else if c == b'"' {
+            // Plain string: keep an empty "" pair, drop the body. A
+            // backslash-newline line continuation keeps its newline.
             out.push('"');
             out.push('"');
             i += 1;
-            while i < bytes.len() {
-                let d = bytes[i] as char;
-                if d == '\\' {
-                    i += 2;
-                    continue;
-                }
-                if d == '"' {
+            while i < len {
+                let b = bytes[i];
+                if b == b'\\' {
+                    // The escaped byte cannot end the string; a line
+                    // continuation must still keep its newline.
+                    i += 1;
+                    if i < len {
+                        if bytes[i] == b'\n' {
+                            out.push('\n');
+                        }
+                        i += 1;
+                    }
+                } else if b == b'"' {
                     i += 1;
                     break;
+                } else if b == b'\n' {
+                    out.push('\n');
+                    i += 1;
+                } else {
+                    i += 1;
                 }
-                if bytes[i] == b'\n' {
+            }
+        } else if (c == b'r' || c == b'b') && is_raw_string_start(bytes, i) {
+            // Raw or byte-raw string: keep an empty "" pair like a plain
+            // string, drop the body, keep every newline (also when the
+            // literal is never closed). The terminator is the closing quote
+            // plus exactly `hashes` hashes; extra hashes fall through.
+            out.push('"');
+            out.push('"');
+            let mut j = i;
+            if bytes[j] == b'b' {
+                j += 1;
+            }
+            j += 1; // skip the `r`
+            let mut hashes = 0usize;
+            while bytes.get(j) == Some(&b'#') {
+                j += 1;
+                hashes += 1;
+            }
+            j += 1; // skip the opening quote
+            let mut closed = false;
+            while j < len {
+                let b = bytes[j];
+                if b == b'\n' {
+                    out.push('\n');
+                    j += 1;
+                } else if b == b'"' {
+                    let mut k = j + 1;
+                    while k < len && bytes[k] == b'#' {
+                        k += 1;
+                    }
+                    if k - (j + 1) >= hashes {
+                        i = j + 1 + hashes;
+                        closed = true;
+                        break;
+                    }
+                    j += 1;
+                } else {
+                    j += 1;
+                }
+            }
+            if !closed {
+                i = len;
+            }
+        } else if c == b'\'' {
+            // Char literal, byte-char literal (the leading `b` is plain code)
+            // or lifetime. An escape always means a literal; `'x'` is a
+            // literal; `'a` followed by identifier bytes is a lifetime.
+            if bytes.get(i + 1) == Some(&b'\\') {
+                // Escape char literal: `'\''`, `'\n'`, `'\u{7b}'`, ...
+                // Consume the first escape, then scan to the closing quote,
+                // keeping every newline (arbitrary input must not lose lines).
+                let mut j = i + 1;
+                j += 1; // step onto the escaped byte
+                if j < len {
+                    if bytes[j] == b'\n' {
+                        out.push('\n');
+                    }
+                    j += 1;
+                }
+                while j < len {
+                    let b = bytes[j];
+                    if b == b'\n' {
+                        out.push('\n');
+                        j += 1;
+                    } else if b == b'\\' {
+                        j += 1;
+                        if j < len {
+                            if bytes[j] == b'\n' {
+                                out.push('\n');
+                            }
+                            j += 1;
+                        }
+                    } else if b == b'\'' {
+                        j += 1;
+                        break;
+                    } else {
+                        j += 1;
+                    }
+                }
+                i = j;
+            } else if bytes.get(i + 2) == Some(&b'\'') {
+                // Single-byte char literal such as `'{'` or `'}'`.
+                if bytes.get(i + 1) == Some(&b'\n') {
                     out.push('\n');
                 }
+                i += 3;
+            } else if bytes
+                .get(i + 1)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+            {
+                // Lifetime: keep the quote so `&'a Env` survives.
+                out.push('\'');
+                i += 1;
+            } else {
+                // Not an identifiable literal (arbitrary input): keep the
+                // quote as plain code.
+                out.push('\'');
                 i += 1;
             }
         } else {
-            out.push(c);
+            out.push(c as char);
             i += 1;
         }
     }
@@ -760,7 +902,15 @@ fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
         for entry in fs::read_dir(&dir).with_context(|| format!("reading {}", dir.display()))? {
             let path = entry?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if name.starts_with('.') || name == "target" || name == "tests" {
+            // `target`, `tests`, `fuzz` and `benches` are build/test-only
+            // conventions and never shipped entry points; `examples` is real
+            // code and stays scanned.
+            if name.starts_with('.')
+                || name == "target"
+                || name == "tests"
+                || name == "fuzz"
+                || name == "benches"
+            {
                 continue;
             }
             let rel_path = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
@@ -775,6 +925,9 @@ fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
                 }
                 let raw = fs::read_to_string(&path)
                     .with_context(|| format!("reading {}", path.display()))?;
+                // Hash the raw bytes BEFORE sanitising so identical files in
+                // the baseline and candidate trees compare equal.
+                let content_hash = sha256_hex(raw.as_bytes());
                 let text = sanitise(&raw);
                 let text = blank_out_cfg_items(&text);
                 let rel = rel_path.to_string_lossy().replace('\\', "/");
@@ -783,6 +936,7 @@ fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
                 let enums = extract_enums(&text).with_context(|| format!("parsing {rel}"))?;
                 files.push(SourceFile {
                     rel,
+                    content_hash,
                     functions,
                     enums,
                 });
@@ -859,6 +1013,29 @@ fn compute_auth_enforcing(functions: &[&FnInfo]) -> Vec<bool> {
     is_auth
 }
 
+/// True when the candidate tree contains a `pub fn` with exactly this
+/// signature (name, parameter count, normalised parameter types and return
+/// type). Used to tell a moved entry point from a removed one: a baseline
+/// entry point that reappears verbatim somewhere else in the candidate tree
+/// was moved, not deleted, and must not be reported.
+fn candidate_has_signature(
+    cand: &[SourceFile],
+    name: &str,
+    params: usize,
+    param_types: &[String],
+    return_type: &str,
+) -> bool {
+    cand.iter().any(|sf| {
+        sf.functions.iter().any(|g| {
+            g.is_pub
+                && g.name == name
+                && g.params == params
+                && g.param_types == param_types
+                && g.return_type == return_type
+        })
+    })
+}
+
 fn finding(
     rule: &str,
     n: usize,
@@ -896,6 +1073,24 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
             Some(read_sources(b)?)
         }
         None => None,
+    };
+
+    // A candidate file whose raw bytes are identical to its baseline
+    // counterpart introduces no change, so no diff rule (and no
+    // upgrade-unprotected finding) may fire on it. Without a baseline every
+    // file is treated as changed, keeping the single-tree behaviour.
+    let unchanged: HashSet<String> = match &base {
+        Some(base) => {
+            let base_hashes: HashMap<&str, &str> = base
+                .iter()
+                .map(|sf| (sf.rel.as_str(), sf.content_hash.as_str()))
+                .collect();
+            cand.iter()
+                .filter(|cf| base_hashes.get(cf.rel.as_str()) == Some(&cf.content_hash.as_str()))
+                .map(|cf| cf.rel.clone())
+                .collect()
+        }
+        None => HashSet::new(),
     };
 
     let mut findings: Vec<Finding> = Vec::new();
@@ -951,6 +1146,11 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
         for s in 0..n {
             let (file, f) = cand_flat[s];
             if !f.has_update_current_contract || cand_auth[s] {
+                continue;
+            }
+            // An unchanged file already carried this upgrade path in the
+            // baseline; it is not a regression introduced by this change.
+            if unchanged.contains(file) {
                 continue;
             }
             // Public entry points reachable to `s` over paths on which every
@@ -1022,6 +1222,18 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                     .iter()
                     .filter(|f| f.is_pub && f.name != "__constructor")
                 {
+                    // Tree-wide move resolution: an identical pub fn anywhere
+                    // in the candidate tree means the entry point moved, not
+                    // that it was removed.
+                    if candidate_has_signature(
+                        &cand,
+                        &f.name,
+                        f.params,
+                        &f.param_types,
+                        &f.return_type,
+                    ) {
+                        continue;
+                    }
                     let n = next("entrypoint-removed");
                     findings.push(finding(
                         "entrypoint-removed",
@@ -1035,6 +1247,12 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                 }
                 continue;
             };
+            // A byte-identical file cannot lose authorisation, visibility,
+            // signatures or enum variants relative to its baseline twin, so
+            // every diff rule is skipped for unchanged files.
+            if unchanged.contains(&cf.rel) {
+                continue;
+            }
             for (fi, f) in bf.functions.iter().enumerate() {
                 if !f.is_pub || f.name == "__constructor" {
                     continue;
@@ -1047,6 +1265,18 @@ pub fn scan(baseline: Option<&Path>, candidate: &Path) -> Result<Report> {
                     .find(|(_, g)| g.name == f.name)
                 {
                     None => {
+                        // Tree-wide move resolution: an identical pub fn
+                        // anywhere in the candidate tree means the entry
+                        // point moved, not that it was removed.
+                        if candidate_has_signature(
+                            &cand,
+                            &f.name,
+                            f.params,
+                            &f.param_types,
+                            &f.return_type,
+                        ) {
+                            continue;
+                        }
                         let n = next("entrypoint-removed");
                         findings.push(finding(
                             "entrypoint-removed",
@@ -2008,9 +2238,23 @@ pub fn kept_not() { admin.require_auth(); }
                 "nested/tests/deep/more.rs",
                 "pub fn swap4(env: Env) { env.deployer().update_current_contract(env); }",
             ),
+            // fuzz and benches are test-only conventions too and stay excluded.
+            (
+                "fuzz/arbitrary.rs",
+                "pub fn swap5(env: Env) { env.deployer().update_current_contract(env); }",
+            ),
+            (
+                "benches/bench.rs",
+                "pub fn swap6(env: Env) { env.deployer().update_current_contract(env); }",
+            ),
+            // examples are real code and must stay scanned.
+            (
+                "examples/example.rs",
+                "impl C { pub fn example_safe(env: Env) { let _ = env; } }",
+            ),
         ]);
         assert!(r.findings.is_empty(), "{:?}", r.findings);
-        assert_eq!(r.summary.files_scanned, 1);
+        assert_eq!(r.summary.files_scanned, 2);
     }
 
     #[test]
@@ -2038,5 +2282,184 @@ pub fn real() { admin.require_auth(); }
         assert!(ids.contains(&"bar".to_string()));
         assert!(!ids.contains(&"auth".to_string()));
         assert!(!ids.contains(&"Self".to_string()));
+    }
+
+    #[test]
+    fn sanitise_strips_char_byte_and_raw_literals_while_keeping_lifetimes() {
+        // Char and byte-char literals never leak braces or quotes.
+        for src in [
+            "'{'",
+            "'}'",
+            "b'{'",
+            "b'}'",
+            "'\\''",
+            "'\\u{7b}'",
+            "'\\n'",
+            "'x'",
+        ] {
+            let out = sanitise(src);
+            assert!(
+                !out.contains('{') && !out.contains('}') && !out.contains('"'),
+                "literal {src:?} leaked into {out:?}"
+            );
+        }
+        // Raw strings at every hash depth, including the byte-raw form, each
+        // reduced to the same empty-string placeholder plain strings use.
+        for src in [
+            "r\"a { b } c\"",
+            "r#\"a { b } \\\"q\\\" c\"#",
+            "r##\"a { b } \"# c\"##",
+            "br#\"a { b } \\\"q\\\" c\"#",
+            "br\"a { b } c\"",
+        ] {
+            let out = sanitise(src);
+            assert_eq!(
+                out, "\"\"",
+                "raw string {src:?} must reduce to the \"\" placeholder, got {out:?}"
+            );
+        }
+        // Lifetimes survive verbatim, including generic and mutable uses.
+        let src = "pub fn f<'a>(env: &'a Env, other: &'a mut Env) -> &'a Env { env }";
+        assert_eq!(sanitise(src), src);
+        // Newlines survive unclosed block comments and string line
+        // continuations.
+        assert_eq!(sanitise("/*\n").matches('\n').count(), 1);
+        assert_eq!(sanitise("/* a\nb").matches('\n').count(), 1);
+        assert_eq!(sanitise("\"a\\\nb\"").matches('\n').count(), 1);
+        assert_eq!(sanitise("\"abc\n").matches('\n').count(), 1);
+        // Idempotence on well-formed literal-heavy input.
+        let src = "let a = b'{'; let b = r#\"{ }\"#; let c: &'a Env = env;";
+        let once = sanitise(src);
+        assert_eq!(sanitise(&once), once, "not idempotent for {once:?}");
+    }
+
+    #[test]
+    fn unchanged_files_are_skipped_and_self_scan_is_clean() {
+        // Self-scan control: a tree scanned against itself is byte-identical,
+        // so every file is unchanged and no diff rule may fire — not even
+        // upgrade-unprotected on a genuinely vulnerable unchanged file.
+        let vulnerable = "impl C {\n    pub fn upgrade(env: Env, hash: BytesN<32>) {\n        env.deployer().update_current_contract(hash);\n    }\n}";
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src/lib.rs"), vulnerable).unwrap();
+        let report = scan(Some(dir.path()), dir.path()).unwrap();
+        assert!(
+            report.findings.is_empty(),
+            "self-scan must be clean: {:?}",
+            report.findings
+        );
+        assert_eq!(report.verdict, "pass");
+
+        // A changed file still reports: the candidate adds an unprotected
+        // upgrade that the baseline does not have.
+        let base = tempfile::tempdir().unwrap();
+        let cand = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(base.path().join("src")).unwrap();
+        std::fs::create_dir_all(cand.path().join("src")).unwrap();
+        std::fs::write(
+            base.path().join("src/lib.rs"),
+            "impl C { pub fn keep(env: Env) { let _ = env; } }",
+        )
+        .unwrap();
+        std::fs::write(
+            cand.path().join("src/lib.rs"),
+            "impl C { pub fn keep(env: Env) { let _ = env; }\n    pub fn upgrade(env: Env, hash: BytesN<32>) { env.deployer().update_current_contract(hash); } }",
+        )
+        .unwrap();
+        let report = scan(Some(base.path()), cand.path()).unwrap();
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|f| f.rule == "upgrade-unprotected"),
+            "a changed file must still report: {:?}",
+            report.findings
+        );
+    }
+
+    #[test]
+    fn moved_entry_points_are_resolved_tree_wide() {
+        // File-gone branch: the entry point's file disappears, but an
+        // identical pub fn exists elsewhere in the candidate tree -> moved,
+        // not removed.
+        let r = pair_scan_files(
+            &[(
+                "src/lib.rs",
+                "impl C { pub fn pay(env: Env, to: Address, amount: i128) { to.require_auth(); } }",
+            )],
+            &[(
+                "src/moved.rs",
+                "impl D { pub fn pay(env: Env, to: Address, amount: i128) { to.require_auth(); } }",
+            )],
+        );
+        assert!(
+            !r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
+            "a moved entry point must not be reported: {:?}",
+            r.findings
+        );
+
+        // ... with a signature change it is still reported.
+        let r = pair_scan_files(
+            &[(
+                "src/lib.rs",
+                "impl C { pub fn pay(env: Env, to: Address, amount: i128) { to.require_auth(); } }",
+            )],
+            &[(
+                "src/moved.rs",
+                "impl D { pub fn pay(env: Env, to: Address, amount: u64) { to.require_auth(); } }",
+            )],
+        );
+        assert!(
+            r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
+            "a moved entry point with a changed signature must still be reported: {:?}",
+            r.findings
+        );
+
+        // fn-gone branch: the file exists in both trees but the entry point
+        // moved to another file with an identical signature.
+        let r = pair_scan_files(
+            &[(
+                "src/lib.rs",
+                "impl C { pub fn pay(env: Env, to: Address) { to.require_auth(); } }",
+            )],
+            &[
+                (
+                    "src/lib.rs",
+                    "impl C { pub fn keep(env: Env) { let _ = env; } }",
+                ),
+                (
+                    "src/moved.rs",
+                    "impl D { pub fn pay(env: Env, to: Address) { to.require_auth(); } }",
+                ),
+            ],
+        );
+        assert!(
+            !r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
+            "a moved entry point must not be reported: {:?}",
+            r.findings
+        );
+
+        // fn-gone branch with a signature change: still reported.
+        let r = pair_scan_files(
+            &[(
+                "src/lib.rs",
+                "impl C { pub fn pay(env: Env, to: Address) { to.require_auth(); } }",
+            )],
+            &[
+                (
+                    "src/lib.rs",
+                    "impl C { pub fn keep(env: Env) { let _ = env; } }",
+                ),
+                (
+                    "src/moved.rs",
+                    "impl D { pub fn pay(env: Env, to: Address, extra: u32) { to.require_auth(); } }",
+                ),
+            ],
+        );
+        assert!(
+            r.findings.iter().any(|f| f.rule == "entrypoint-removed"),
+            "a moved entry point with a changed signature must still be reported: {:?}",
+            r.findings
+        );
     }
 }

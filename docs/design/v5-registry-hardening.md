@@ -1,0 +1,328 @@
+# Design: registry v3 hardening (G5) — bound admin, receipt caps, separate rotation authority, events
+
+Status: **PLANNED — not implemented.** Design date: 2026-12-29. This is a
+code-level plan for a future hardened registry (working name
+`contracts/registry-hardened`) and a matching guarded contract. **Nothing in
+this document has been built, compiled, deployed, or committed to
+`contracts/`:** the contract sources, the deployed testnet contracts, the
+prebuilt wasms in [contracts/prebuilt/](../../contracts/prebuilt) and the v1
+deployment record are **frozen for the v3.0.0 submission record**
+(ROADMAP item G5: "touches frozen prebuilt wasms/deployment; post-deadline
+work"). Line numbers cite the current files as they exist on `main` today.
+
+Related: [docs/threat-model.md](../threat-model.md) §3 gaps 1–7 (the code
+findings this plan answers), the shipped rotation design
+[attester-rotation-timelock.md](attester-rotation-timelock.md), the live
+rotation proof [e4](../verification/e4-attester-rotation-proof.md), and the
+storage-growth research note
+[registry-storage-growth.md](../research/registry-storage-growth.md) (written
+by a parallel worker; covers per-key persistent receipts, entry-size and rent
+measurements — its exact limits were not verified there and must not be
+claimed here).
+
+## 1. Problem (what the shipped code does today)
+
+Four defects in the shipped registries, each cited to the exact line:
+
+1. **`admin_id` is caller-supplied; the stored admin is never read.**
+   Registry v1 stores the constructor `admin` at
+   [contracts/registry/src/lib.rs](../../contracts/registry/src/lib.rs) line
+   48 (`DataKey::Admin`, enum variant line 15) but no function ever reads it.
+   Every entrypoint takes `admin_id` as an argument instead: `attest` line 87,
+   `passing_count` line 123, `upgrade_allowed` line 149. The self-attestation
+   check `assert!(attester != admin_id, ...)` (line 93) and both quorum filters
+   `r.pass && r.attester != admin_id` (lines 132, 164) are therefore only as
+   strong as the argument the caller passes. Registry v2 is the same:
+   [contracts/registry-timelock/src/lib.rs](../../contracts/registry-timelock/src/lib.rs)
+   stores `Admin` at line 86 (variant line 37) and reads it nowhere; the
+   `admin_id` parameter appears in `propose_rotation` (line 156),
+   `approve_rotation` (line 182), `apply_rotation` (line 209), `attest`
+   (line 270), `passing_count` (line 308) and `upgrade_allowed` (line 334);
+   the self-attestation check is line 276 and the quorum filters are lines
+   317 and 346. The guarded path is safe only by convention: the guarded
+   contract passes its own stored admin
+   ([contracts/guarded/src/lib.rs](../../contracts/guarded/src/lib.rs) line
+   81), so an admin's receipt never counts *there* — but off-chain readers
+   must pass the real admin themselves, and the rotation rule "new attester !=
+   admin" (`validate_new_set`, v2 lines 137–146) is checked against whatever
+   `admin_id` the approvers signed with. The existing test
+   `lying_admin_id_can_only_fail_apply_never_seat_the_admin`
+   ([contracts/registry-timelock/src/test.rs](../../contracts/registry-timelock/src/test.rs)
+   lines 323–337) covers a mismatched caller, not a quorum that consistently
+   lies — and such a quorum already holds rotation authority (defect 2).
+2. **Rotation authority equals quorum authority (2-of-3).** Rotation uses the
+   same allowlisted attesters as the upgrade quorum: `MIN_ROTATION_APPROVALS
+   = 2` (v2 line 62) and propose/approve/apply all require a currently
+   allowlisted signer (lines 158–162, 183–187, 210–211). Two compromised or
+   colluding attesters can pass any artifact *and* rotate the third out; the
+   timelock (lines 232–243) only makes this visible. Threat-model gap 2 and
+   rotation design T3 state this honestly; the fix is a separate authority.
+   Compounding it, a new proposal replaces the pending one and resets
+   approvals (lines 165–176; test `re_proposal_resets_approvals`, test.rs line
+   227), so one leaked key can grief an honest rotation during the delay
+   (threat-model gap 3).
+3. **Receipt slots are consumed by failed attestations.** `attest` enforces
+   `list.len() < MAX_ATTESTERS` *before* looking at `pass` (v1 line 99, v2
+   line 282), and the duplicate check (v1 lines 100–105, v2 lines 283–288)
+   forbids the same attester from retrying. Consequences: a `pass=false`
+   receipt burns one of the 3 slots permanently; two failed attestations make
+   that wasm hash unreachable for the whole allowlist; after a rotation a full
+   list blocks the new attester too (observed on testnet:
+   [e4](../verification/e4-attester-rotation-proof.md) lines 97–102,
+   "attestation list full"). Only a rebuild (new wasm hash) resets it.
+4. **No receipt contents getter and no events.** Both registries expose only
+   aggregate counts — `receipt_count` (v1 lines 180–186, v2 lines 363–369) —
+   plus v2's `attesters()` (lines 113–122), `rotation_delay()` (lines
+   125–130) and `pending_rotation()` (lines 133–135). Nobody can read back
+   *who attested what with which tool* from the chain; that lives only in the
+   off-chain receipt JSON checked by `guard verify`. Neither registry emits a
+   single event (threat-model gap 6).
+
+Adjacent defect to fix in the matching guarded contract: the constructor
+accepts `delay_ledgers = 0` or `1` without complaint (guarded lines 30–37;
+`MinQuorum = 2` is hardcoded at line 36; the production value `17280` is a
+deployment preset only — threat-model gap 4).
+
+## 2. Design changes
+
+### D1 — Bind the stored admin; drop caller-supplied `admin_id`
+
+Two candidate mechanisms:
+
+- **Option A (recommended): pull the admin from the guarded contract.** The
+  registry calls `<contract_id>.admin()` at check time. The guarded contract
+  already exposes exactly this getter
+  ([contracts/guarded/src/lib.rs](../../contracts/guarded/src/lib.rs) lines
+  43–46), it is immutable (no setter exists), and a future admin rotation
+  would be picked up automatically. Fail-closed: if the target exposes no
+  `admin()` export, the cross-contract call errors and the attestation/gate
+  fails. Cost: one cross-contract invocation per `attest`/`upgrade_allowed`.
+  Implementation must pin the exact soroban-sdk 29 mechanics (whether the
+  registry can invoke an arbitrary `contract_id` without extra auth setup) in
+  a unit test before the design is marked implemented.
+- **Option B: push-binding map.** New `DataKey::Admins: Map<Address, Address>`
+  plus a `bind_admin(contract_id)` entrypoint that only the guarded contract
+  itself can call for its own address (verified through the Soroban auth
+  model). Avoids per-call cross-contract invocation but adds a registration
+  flow, a new storage key, and a re-binding path for future admin rotation —
+  more surface, more state.
+
+New (v3) entrypoints read the bound admin internally; the `admin_id`
+parameter is removed from `attest`, `passing_count`, `upgrade_allowed` and all
+rotation calls. For compatibility with the frozen callers (section 4) the old
+signatures stay as deprecated shims that **verify** the supplied `admin_id`
+against the bound admin and abort on mismatch — never silently ignore it, or
+the frozen `guard 3.0.0` CLI ([crates/guard/src/chain.rs](../../crates/guard/src/chain.rs)
+lines 34–36, 82–94, which pass `--admin_id`) could attest under a wrong claim.
+
+### D2 — Separate receipt cap and replacement for failed attestations
+
+Fixes defect 3 (v1 line 99, v2 line 282 consume slots regardless of `pass`):
+
+- The `MAX_ATTESTERS` cap (v1 line 35, v2 line 61) counts **only passing**
+  receipts. Failed receipts (`pass=false`) never consume a quorum slot.
+- An attester may **replace their own failed receipt** in place (same
+  `(contract_id, wasm_hash)` key): re-attesting with `pass=false` updates the
+  existing entry (ledger refreshed) instead of tripping the duplicate check
+  (v1 lines 100–105, v2 lines 283–288). This is the "verify before signing,
+  retry after fixing" path.
+- **Passing receipts are immutable** — no retraction. A retraction path would
+  let a colluding pair dissolve an existing quorum after the fact and muddies
+  the "quorum formed at ledger L" guarantee that the guarded delay check
+  depends on (guarded lines 94–100).
+- Optional `retract_failed(contract_id, wasm_hash)` for the attester to
+  explicitly withdraw a failed receipt (keeps the list clean); low priority,
+  decision point in section 6.
+
+Interaction with storage: failed receipts still grow the receipt map, so D2
+must land together with the per-key persistent-storage change in
+[registry-storage-growth.md](../research/registry-storage-growth.md)
+(threat-model gap 7), or the growth problem simply moves.
+
+### D3 — Distinct rotation authority vs quorum authority
+
+Fixes defect 2 (and the griefing part of defect 3):
+
+- New constructor argument: a **guardian set** `g1..g3` (3 distinct addresses,
+  none equal to the admin, none required to be attesters), stored under new
+  `DataKey::Guardian1..3`. Rotation becomes a **2-of-3 guardian** quorum,
+  structurally separate from the 2-of-3 attester quorum. Threat-model §4
+  already proposes this direction ("separate rotation authority … needs new
+  contract versions").
+- `propose_rotation` stays attester-callable (an attester who spots a
+  compromise can start the process) **or** becomes guardian-only — decision
+  point in section 6; the recommended variant is: propose = 1 attester or 1
+  guardian, approve/apply = 2 distinct guardians, so a fully compromised
+  attester pair can never rotate anyone out on its own.
+- Anti-griefing rule replacing the silent replace-reset (v2 lines 165–176):
+  a pending proposal with **at least one approval from a non-proposer cannot
+  be replaced** (only the proposer or a guardian can cancel it), or a small
+  proposal bond is required to re-propose. One of the two; decision point.
+- The rotation delay stays constructor-configured `>= 1` (v2 line 85) and is
+  re-checked at apply (lines 232–243); the v3 plan additionally requires the
+  guarded side to enforce a **minimum** delay (D5), so the reaction window
+  cannot be deployed at 0/1 ledgers.
+
+### D4 — Receipt getters and events
+
+Fixes defect 4:
+
+- `receipts(contract_id, wasm_hash) -> Vec<Receipt>` — full contents getter
+  (attester, pass, tool_version, ledger per receipt), plus
+  `admin() -> Address` and `guardians() -> Vec<Address>` getters so off-chain
+  readers never have to supply the admin themselves. If the storage-growth
+  work moves receipts to per-key persistent storage, add a paginated
+  `receipts_page(contract_id, wasm_hash, start, len)` alongside it.
+- Soroban events (`env.events().publish(...)`), one per state change:
+  `Attested { contract_id, wasm_hash, attester, pass, tool_version, ledger }`,
+  `RotationProposed { new_a1..a3, proposer, proposed_ledger }`,
+  `RotationApproved { approver, approvals }`, `RotationApplied { old/new sets }`,
+  and `UpgradeAllowed { contract_id, wasm_hash, quorum_ledger }` emitted by
+  `upgrade_allowed` when it returns true. Events are transaction-metadata
+  observability (indexers, monitoring alerts per threat-model row 5), **not**
+  stored state and not a substitute for the getters.
+
+### D5 — Matching guarded contract (minimum delay)
+
+A `guarded-v2` crate (new; the frozen `contracts/guarded` stays untouched):
+
+- Constructor validates `delay_ledgers >= 1` (and the deployment checklist
+  recommends the production preset `17280`; a hard on-chain floor above 1 is
+  a policy choice — decision point, section 6).
+- `upgrade()` keeps the same shape (guarded lines 64–103) but calls the v3
+  registry without `admin_id` (D1), and `MinQuorum` becomes a constructor
+  argument bounded `1..=MAX_ATTESTERS` instead of the hardcoded `2` (line 36)
+  so a future 3-of-5 quorum (threat-model §4) does not need another rewrite.
+
+## 3. State and flow (v3 sketch)
+
+```text
+DataKey::Admin, Attester1..3, Guardian1..3, Receipts (per-key persistent, see growth doc),
+RotationDelay, PendingRotation
+Receipt { attester, pass, tool_version, ledger }            (unchanged shape)
+RotationRequest { new_a1..a3, approvals, proposed_ledger }  (unchanged shape)
+
+attest(attester, contract_id, wasm_hash, pass, tool_version)          # no admin_id
+  bound_admin = <contract_id>.admin()                                 # D1 option A
+  attester allowlisted; attester != bound_admin; attester.require_auth()
+  cap counts passing receipts only; own failed receipt replaced in place
+  event Attested
+
+propose/approve/apply_rotation(...)                                   # guardian authority (D3)
+receipts(...)/receipts_page(...), admin(), guardians(), attesters()   # D4 getters
+```
+
+## 4. Compatibility matrix
+
+Callers that exist today, against each registry version. "Frozen" callers
+cannot be changed (prebuilt wasms, published CLI, DoraHacks record).
+
+| Caller | v1 registry (frozen) | v2 registry-timelock (frozen) | v3 hardened (planned) |
+| --- | --- | --- | --- |
+| Frozen guarded v1/v2 prebuilt wasm — `upgrade_allowed(contract_id, wasm_hash, admin_id, min_quorum)` (guarded lines 76–89) | works | works (v2 kept the v1 signature, lib.rs doc lines 5–7) | **only via the deprecated 4-arg shim** that verifies `admin_id` against the bound admin (D1); without the shim the frozen wasm breaks (arg-count mismatch) |
+| `guard 3.0.0` CLI `attest --broadcast` — 6-arg `attest` incl. `--admin_id` (chain.rs lines 34–36, 82–94) | works | works | only via the deprecated 6-arg shim (same verify-don't-ignore rule); a `guard 3.1/4.0` release drops `--admin_id` |
+| Future guarded-v2 (D5) | n/a | n/a | works with the new no-`admin_id` entrypoints |
+| Dashboard / off-chain readers calling `passing_count(contract_id, wasm_hash, admin_id)` | works (caller-supplied admin — the defect) | works (same) | shim keeps working; new callers use `admin()` + no-arg forms |
+| New getters/events (`receipts`, `admin`, `guardians`, events) | absent | absent | additive only — no existing caller breaks |
+| Rotation callers (v2 5-arg `propose_rotation` etc.) | n/a (v1 has none) | works | v3 rotation moves to guardian authority; v2-style attester-only approve/apply is **removed** (that is the point of D3) — a v2 pending proposal does not survive migration (fresh deployment, no on-chain state carry-over) |
+
+Consequence: **v3 is a fresh testnet deployment, not an in-place upgrade of
+the deployed contracts.** The deployed v1 registry (`CBEQFVNL5...`) and
+guarded (`CDUQ4WEW...`) keep serving the frozen record untouched.
+
+## 5. Snapshot / test changes
+
+- **New crate** `contracts/registry-hardened` (+ `contracts/guarded-v2`),
+  added to the workspace `members` in [Cargo.toml](../../Cargo.toml). The
+  existing crates and their tests stay exactly as they are (frozen): v1's 3
+  tests ([contracts/registry/src/test.rs](../../contracts/registry/src/test.rs))
+  and v2's ~20 tests
+  ([contracts/registry-timelock/src/test.rs](../../contracts/registry-timelock/src/test.rs))
+  are not modified. There are no contract snapshot fixtures today; none need
+  updating. The `guard` CLI fixtures and `crates/guard/tests/cli.rs` are
+  unaffected (the CLI never calls the registries in tests).
+- New tests, mapped to the defects (each one is the acceptance criterion for
+  the matching change):
+  1. D1: attest/`upgrade_allowed` with a lying `admin_id` shim argument aborts
+     on mismatch; the bound admin (not the argument) decides self-attestation
+     and quorum filtering; a receipt from the real admin never counts even if
+     the caller claims a different admin (replaces the coverage gap left by
+     test.rs lines 323–337).
+  2. D1 option A: registry successfully reads `<contract_id>.admin()` via
+     cross-contract call; a target without an `admin()` export fails closed.
+  3. D2: three failed attestations + two passes still reach quorum (the v1/v2
+     "list full" dead-end is gone); the same attester replaces its own failed
+     receipt in place; a passing receipt cannot be retracted or overwritten.
+  4. D3: attesters cannot propose-approve-apply a rotation among themselves
+     when guardians exist; 2-of-3 guardians can; delay enforced; a proposal
+     with one non-proposer approval cannot be silently replaced (or the bond
+     rule, per the chosen variant).
+  5. D4: `receipts()` returns full contents; every state change emits its
+     event (asserted via `env.events()`); `admin()`/`guardians()` getters.
+  6. D5: guarded-v2 constructor rejects `delay_ledgers = 0`; `MinQuorum`
+     bounds enforced; end-to-end upgrade gate still enforces quorum + delay.
+  7. Storage: per-key persistent receipt storage round-trips and the growth
+     measurements from
+     [registry-storage-growth.md](../research/registry-storage-growth.md) are
+     reproduced in a test (entry-size/rent limits verified there, not assumed
+     here).
+- Regression bar: every shipped v1/v2 behavior the frozen record depends on
+  (quorum ledger semantics, `receipt_count`, allowlist rules) is re-tested in
+  the new crate so the frozen contracts' guarantees are provably preserved by
+  the new code paths that reuse them.
+
+## 6. Open decisions (before implementation starts)
+
+1. D1 option A (pull `<contract_id>.admin()`) vs option B (push-binding
+   map) — recommendation: A, pending the sdk-29 auth-mechanics test.
+2. D3: propose right (attester-or-guardian vs guardian-only) and the
+   anti-griefing rule (no-replace-after-first-approval vs proposal bond).
+3. D2: ship `retract_failed` or not.
+4. D5: on-chain minimum delay floor (`>= 1` vs a higher production floor) and
+   whether `MinQuorum` stays 2 for the v3 record or opens to 3-of-5 now.
+5. Version/naming: `registry-hardened` crate name and whether the guarded
+   counterpart is `guarded-v2`.
+
+## 7. Redeploy plan (testnet only — PLANNED, not executed)
+
+To be run **after** the code above exists and its tests pass; testnet only,
+no mainnet, no changes to the frozen v1 record:
+
+1. Build the new wasms (`cargo build --target wasm32v1-none --release -p
+   registry-hardened -p guarded-v2`) and record the new SHA-256 hashes; the
+   existing [contracts/prebuilt/](../../contracts/prebuilt) files stay frozen
+   — new artifacts go to a new directory (e.g. `contracts/prebuilt-v3/`) so
+   the v3.0.0 release assets are untouched.
+2. Deploy to testnet: new registry-hardened (admin, 3 attesters, 3 guardians,
+   rotation delay), then guarded-v2 pointing at it (admin, registry, delay
+   preset; production preset `17280` from
+   [deployments/presets/production.json](../../deployments/presets/production.json)
+   stays configuration-only).
+3. Prove the gate end-to-end on testnet mirroring the v1 proof
+   ([docs/evidence/testnet.md](../evidence/testnet.md)): blocked unattested
+   upgrade (simulation error, no tx), 2-of-3 attestations (including one
+   failed-then-replaced receipt to exercise D2), quorum + delay upgrade, a
+   guardian rotation with the delay window, and a lying-`admin_id` shim call
+   rejected (D1).
+4. Update [deployments/testnet.json](../../deployments/testnet.json)
+   **additively**: new keys for the v3 registry/guarded contract IDs, wasm
+   hashes and tx hashes. The existing v1 fields (`registry_contract_id`,
+   `guarded_contract_id`, `attestation_txs`, `quorum_ledger`, ...) must not be
+   rewritten — they are cited by
+   [docs/evidence/testnet.md](../evidence/testnet.md),
+   [docs/submission.md](../submission.md) and the DoraHacks Build 55387 page.
+5. Record the run (commands, hashes, explorer links) in a new evidence file
+   (e.g. `docs/verification/v4-registry-hardening.md`), update ROADMAP G5/G12
+   statuses only from real outputs, and refresh the dashboard manifest only
+   if a new bundle is added.
+
+## 8. Explicit frozen statement
+
+As of this document (2026-12-29): **no contract source file, no prebuilt
+wasm, no deployment record, no release asset and no frozen evidence file was
+changed.** `contracts/registry`, `contracts/registry-timelock`,
+`contracts/guarded`, `contracts/candidate`, `contracts/prebuilt/*.wasm`,
+`deployments/testnet.json` and `docs/evidence/testnet.md` remain exactly as
+the v3.0.0 record has them; the deployed testnet contracts keep running the
+frozen wasms. Everything in sections 2–7 is a plan with statuses NOT DONE
+until its verification outputs exist.

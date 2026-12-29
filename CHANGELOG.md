@@ -8,6 +8,50 @@ Release tags carry suffixes (`v1.0.0-hackathon`, `v1.1.0-hardening`); the
 `docs/verification/v2-policy-gate.md`), and `v3.0.0` likewise after CI
 (recorded in `docs/verification/v3-project-policy.md`).
 
+## [Unreleased] - 2026-12-29 (P5 scanner-precision wave; version stays 3.0.0)
+
+Owner-granted next-wave work (ROADMAP P5.1–P5.10). No CLI behaviour, schema,
+contract source, prebuilt wasm, release asset or frozen v1/v2/v3 evidence
+changes; `guard` remains 3.0.0 and the vulnerable-fixture report digest is
+byte-identical. Workspace tests go from 114 to **158 passed** (guard unit
+70 → 73, new `parser_props` 39, registry-timelock 21 → 23).
+
+### Added
+
+- Literal-aware `sanitise` (`crates/guard/src/scan.rs`): char literals
+  (`'x'`, `'\''`, `'\u{7b}'`), byte-char literals (`b'{'`), raw strings
+  (`r"…"`, `r#"…"#`, `br#"…"#`) are consumed whole; lifetimes preserved;
+  newline count preserved for arbitrary input (unclosed block comments and
+  line continuations keep their newlines). Fixes the corpus exit-2 class
+  (D-Indexer `b'{'`).
+- Unchanged-file scoping: `SourceFile.content_hash` (sha256 of raw bytes);
+  with a baseline, byte-identical files produce no diff findings and no
+  `upgrade-unprotected` findings (removes the 156 control-reproducible corpus
+  FPs; self-scan controls are now clean).
+- Tree-wide move/rename resolution: `entrypoint-removed` is suppressed when an
+  identical `pub fn` (name, arity, normalised types, return) exists anywhere
+  in the candidate tree (removes the 50 moved/renamed corpus FPs).
+- `fuzz/` and `benches/` added to the scan exclusion set (`examples/` still
+  scanned).
+- `crates/guard/tests/parser_props.rs` — 10 deterministic property tests
+  (LCG, no new deps): never-panic token soup, newline preservation,
+  idempotence, literal/raw-string invariants, extractor line validity.
+- `contracts/registry-timelock/src/test.rs` — G12 characterization tests:
+  receipts grow unboundedly with distinct pairs; failed attestations consume
+  receipt slots and `"attestation list full"` blocks the next attester (pins
+  current behaviour for the v5 design; no existing snapshot changed).
+- `docs/research/registry-storage-growth.md` — growth/rent characterization
+  (XDR estimates labelled; rent explicitly not verified on-chain) + migration
+  note. `docs/design/v5-registry-hardening.md` (G5, PLANNED) and
+  `docs/design/v4-ast-analysis.md` (G3, PLANNED). Dated addendum in
+  `docs/submission.md` for the owner's DoraHacks paste.
+
+### Changed
+
+- Scan regression tests: exclusion test extended for `fuzz`/`benches`; new
+  tests for literals/lifetimes, self-scan cleanliness and tree-wide move
+  resolution. Fixture findings and digests unchanged (verified).
+
 ## [Unreleased] - 2026-12-25 (post-3.0.0 judge-gap hardening; version stays 3.0.0)
 
 No CLI behaviour, schema, contract, prebuilt wasm, release asset or frozen

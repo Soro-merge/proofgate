@@ -205,3 +205,44 @@ addendum into Build 55387 (the agent cannot edit the DoraHacks page).
   the macOS binaries are built and published by CI runners but were not executed
   on a local macOS machine, and the on-chain attestation remains a testnet
   offline receipt (nothing is broadcast by the dashboard).
+
+---
+
+## Addendum — scanner precision wave (repo side) (2026-12-29)
+
+The 2026-12-18 submission text and the v3.0.0 addendum above are preserved as
+the historical record; the DoraHacks Build 55387 page text itself is managed by
+the owner account and **must be pasted in by the owner** — the agent cannot
+edit the page. This addendum records the 2026-12-29 scanner-precision wave:
+the pragmatic G13 subset is **implemented and tested** on `main` (unreleased;
+`guard 3.0.0`, the `v3.0.0` release assets, prebuilt wasms and all frozen v1/v2/v3
+evidence files are byte-identical), while the full `syn` AST pass, registry
+hardening and the external items remain **PLANNED**.
+
+- **Scanner precision wave (G13 subset shipped → G3 staged):** shipped in
+  `crates/guard/src/scan.rs` with regression tests and 10 deterministic
+  property tests (`crates/guard/tests/parser_props.rs`): literal-aware
+  sanitise (char/byte/raw literals and lifetimes — fixes the `b'{'` exit-2
+  class and preserves line numbers), unchanged-file scoping via sha256 content
+  hashes (kills the 156 control-reproducible false positives), tree-wide
+  move/rename resolution before `entrypoint-removed` (the 50 moved-code FPs),
+  and `fuzz`/`benches` exclusion. The vulnerable-fixture digest is unchanged
+  (byte-identical findings). Still PLANNED: per-file parse recovery,
+  impl-block-aware pairing, `pub use`/module-path resolution and path-sensitive
+  `require_auth` behind a `syn` AST pass — details, phase plan and
+  limitations: [docs/design/v4-ast-analysis.md](design/v4-ast-analysis.md);
+  baseline evidence: [docs/field-reports/real-scans-v3.md](field-reports/real-scans-v3.md);
+  rerun evidence: [docs/field-reports/real-scans-v4.md](field-reports/real-scans-v4.md)
+  (added with the rerun; v3 files stay frozen).
+- **Registry hardening (G5):** design for a hardened registry v3 — bind the
+  stored admin instead of caller-supplied `admin_id`, cap/replacement
+  separation so failed attestations stop consuming receipt slots, a distinct
+  guardian rotation authority separate from the 2-of-3 attester quorum,
+  receipt getters and events, plus a matching guarded contract with a minimum
+  delay; includes a frozen-caller compatibility matrix and a testnet-only
+  redeploy plan. Details:
+  [docs/design/v5-registry-hardening.md](design/v5-registry-hardening.md).
+- **Receipt storage growth:** the companion research note on per-key
+  persistent receipts, entry-size and rent measurement is being written in
+  parallel at
+  [docs/research/registry-storage-growth.md](research/registry-storage-growth.md).

@@ -335,3 +335,112 @@ fn lying_admin_id_can_only_fail_apply_never_seat_the_admin() {
     // which the new-set validation rejects.
     s.client.apply_rotation(&s.a1, &s.a1);
 }
+
+// --- G12 storage-growth characterization (pins current behavior; no change) ---
+//
+// These tests document the receipt-map growth model analysed in
+// docs/research/registry-storage-growth.md: receipts live in one
+// instance-storage Map<(Address, BytesN<32>), Vec<Receipt>> that is never
+// pruned, and a failed attestation consumes a receipt slot exactly like a
+// passing one. They must keep passing until a v5 registry intentionally
+// changes this behavior.
+
+/// (a) The receipts Map grows unboundedly with distinct pairs: every
+/// `(contract_id, wasm_hash)` pair gets its own key in the single
+/// instance-storage entry, nothing is pruned, and many pairs coexist
+/// (threat-model section 3 gap 7 / threat 5). 20 distinct pairs are
+/// attested here; each keeps exactly its own receipt after later attestations
+/// rewrite the whole map.
+#[test]
+fn receipts_grow_unboundedly_with_distinct_pairs() {
+    let s = setup();
+    // 20 distinct pairs: 4 guarded-contract ids x 5 wasm hashes.
+    let contract_ids: [Address; 4] = core::array::from_fn(|_| Address::generate(&s.env));
+    let hashes: [BytesN<32>; 5] = core::array::from_fn(|h| {
+        let mut arr = [0u8; 32];
+        arr[0] = 0xA1;
+        arr[1] = h as u8;
+        BytesN::from_array(&s.env, &arr)
+    });
+
+    let mut attestations = 0u32;
+    for cid in contract_ids.iter() {
+        for hash in hashes.iter() {
+            let tool = String::from_str(&s.env, "v0.1.0");
+            let passing = s.client.attest(&s.a1, cid, hash, &true, &tool, &s.admin);
+            assert_eq!(passing, 1, "a fresh pair starts with one passing receipt");
+            assert_eq!(s.client.receipt_count(cid, hash), 1);
+            attestations += 1;
+        }
+    }
+    assert_eq!(attestations, 20);
+
+    // All 20 pairs coexist in the same Map entry: each still holds exactly its
+    // own single receipt after the later attestations rewrote the whole map,
+    // and an unrelated pair is still empty.
+    for cid in &contract_ids {
+        for hash in &hashes {
+            assert_eq!(s.client.receipt_count(cid, hash), 1, "pair must coexist");
+        }
+    }
+    let fresh = BytesN::from_array(&s.env, &[0xFF; 32]);
+    assert_eq!(s.client.receipt_count(&s.target, &fresh), 0);
+}
+
+/// (b) A failed attestation (`pass=false`) consumes one of the three receipt
+/// slots exactly like a passing one: `attest` checks `list.len() <
+/// MAX_ATTESTERS` before recording, regardless of `pass` (lib.rs line 282).
+/// Two failures therefore make the pair permanently un-quotable, and once all
+/// three slots are used the `"attestation list full"` error blocks any further
+/// distinct attester -- including one rotated in later (threat-model gaps 5
+/// and 6; e4 proof section 6).
+///
+/// Note: with `MAX_ATTESTERS = 3` the *third* attester still fits (the list
+/// reaches 3); the error hits the *fourth* distinct allowlisted attester,
+/// which is why this test rotates a newcomer in before expecting
+/// `"attestation list full"`. Only a rebuild (a new wasm hash) resets it.
+#[test]
+#[should_panic(expected = "attestation list full")]
+fn failed_attestations_consume_slots_and_a_full_list_blocks_the_next_attester() {
+    let s = setup();
+    let hash = BytesN::from_array(&s.env, &[0xC1; 32]);
+    let tool = String::from_str(&s.env, "v0.1.0");
+
+    // Two failing receipts consume slots 1-2 and never count toward a quorum.
+    assert_eq!(
+        s.client
+            .attest(&s.a1, &s.target, &hash, &false, &tool, &s.admin),
+        0
+    );
+    assert_eq!(
+        s.client
+            .attest(&s.a2, &s.target, &hash, &false, &tool, &s.admin),
+        0
+    );
+    // The third (last) slot: one passing receipt cannot reach the 2-of-3
+    // quorum, and neither failure can be retracted or replaced.
+    assert_eq!(
+        s.client
+            .attest(&s.a3, &s.target, &hash, &true, &tool, &s.admin),
+        1
+    );
+    assert_eq!(
+        s.client.receipt_count(&s.target, &hash),
+        3,
+        "all three slots consumed"
+    );
+    let (allowed, _) = s.client.upgrade_allowed(&s.target, &hash, &s.admin, &2);
+    assert!(!allowed, "two permanent failures block the 2-of-3 quorum");
+
+    // Rotate a3 out for a newcomer (the e4 flow). The pair's list is full, so
+    // the new allowlisted attester is refused with "attestation list full".
+    let newcomer = Address::generate(&s.env);
+    s.client
+        .propose_rotation(&s.a1, &s.a1, &s.a2, &newcomer, &s.admin);
+    s.client.approve_rotation(&s.a2, &s.admin);
+    s.env.ledger().with_mut(|l| l.sequence_number += DELAY);
+    s.client.apply_rotation(&s.a1, &s.admin);
+    s.client
+        .attest(&newcomer, &s.target, &hash, &true, &tool, &s.admin);
+    // ^ panics: "attestation list full"
+}

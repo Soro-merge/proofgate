@@ -167,7 +167,7 @@ run 51632363924). v1 evidence: [`docs/verification/e6-dashboard.md`](docs/verifi
 | `entrypoint-type-changed` *(v3)* | medium | same arity but a normalised parameter type or return type changed (e.g. `i128` → `u64`) |
 
 **Deliberately compatible:** new entry points and enum variants *appended at the end* are not flagged;
-test-only code (`#[cfg(test)]` items, `tests/` dirs, `tests.rs`/`test.rs`) is excluded from scanning.
+test-only code (`#[cfg(test)]` items, `tests/`/`fuzz/`/`benches/` dirs, `tests.rs`/`test.rs`) is excluded from scanning, and with a baseline the scanner only diffs files whose sha256 content hash changed (identical files never produce findings).
 **Out of scope:** recovering storage layouts from compiled wasm (public interface extraction/diffing
 is available via `guard wasm inspect`/`diff`; internal storage layout is not recoverable from wasm —
 see `docs/research/wasm-storage-layout.md`), ZK proofs, a hosted write service or attestation backend (a **read-only** hosted dashboard now exists at https://soro-merge.github.io/proofgate/ — static page, no backend, no writes; see `docs/verification/e6-dashboard.md`), on-chain waiver enforcement and automatic SARIF upload to GitHub code scanning (the action produces `report.sarif`; the caller wires `github/codeql-action/upload-sarif`).
@@ -196,7 +196,7 @@ Exit codes: `0` pass/verified, `1` findings or mismatch, `2` usage, IO or parse/
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo build --release -p guard                       # CLI (3.0.0; 88 guard tests: 70 unit + 18 CLI)
+cargo build --release -p guard                       # CLI (3.0.0; 130 guard tests: 70+3 unit, 18 CLI, 39 property/parser; 158 workspace)
 cargo build --release -p registry -p registry-timelock -p guarded -p candidate --target wasm32v1-none
 ```
 
