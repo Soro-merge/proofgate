@@ -4,10 +4,31 @@
 //! contract's exported functions, public UDTs and events) and the
 //! `contractmetav0` / `contractenvmetav0` build metadata from a compiled
 //! Soroban wasm. It deliberately does **not** claim storage-layout recovery:
-//! the internal storage-key enum is not exported in the spec and its
-//! discriminants and value types are erased in wasm. Data-section strings are
+//! the internal storage-key enum (`DataKey`) is not exported in the spec and
+//! its discriminants and value types are erased in wasm. Only public UDTs
+//! reachable from exported functions can be decoded and compared; anything not
+//! reachable from the exported ABI stays invisible. Data-section strings are
 //! reported only as *candidate* storage-key names. See
 //! `docs/research/wasm-storage-layout.md` for the full findings.
+//!
+//! Storage-key diff (public UDTs): public UDT changes get storage-aware
+//! classification because a public `#[contracttype]` enum/union reachable from
+//! the exported ABI can also be used as a storage key (whatever it is named,
+//! e.g. `VotesStorageKey`, not just `DataKey`):
+//! - Non-error public enums (`enums`): reorder, removal, rename or discriminant
+//!   value change (anything not append-only) raises a high `storage-key-drift`
+//!   finding; stored entries keyed by the enum may no longer decode. An
+//!   append-only extension at the end stays compatible as low
+//!   `wasm-type-extended` (existing discriminants unchanged).
+//! - Public unions (data-carrying enums): any case name/order/type-shape change
+//!   raises a high `storage-key-type-changed` finding; if the union is used as a
+//!   storage key, stored values may no longer decode.
+//! - Error enums (`error_enums`, `#[contracterror]`): changes keep high
+//!   `wasm-type-changed` (append-only stays low `wasm-type-extended`), but the
+//!   wording refers to error codes returned by the contract, never to stored
+//!   values or storage discriminants.
+//! - Structs: field changes keep high `wasm-type-changed` with their existing
+//!   wording.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -27,6 +48,7 @@ pub const LIMITATIONS: &[&str] = &[
     "data_strings and storage_key_candidates are heuristics: pooled string literals over-split compound CamelCase names and may include non-key identifiers; absence is not evidence of absence.",
     "Doc strings, lib names and build metadata are reported as-is and never affect compatibility verdicts.",
     "Only the exported public interface is compared; runtime behaviour, authorisation and storage-value compatibility are not verified here.",
+    "wasm diff storage-key rules (storage-key-drift, storage-key-type-changed) apply only to public UDTs reachable from exported functions; an internal storage-key enum (DataKey) that is not exported is neither recovered nor compared.",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -821,11 +843,11 @@ fn diff_types(base: &WasmInterface, cand: &WasmInterface, log: &mut ChangeLog) {
             Some(cand_union) => {
                 if key(&base_union.cases) != key(&cand_union.cases) {
                     log.push(
-                        "wasm-type-changed",
+                        "storage-key-type-changed",
                         Severity::High,
                         subject,
                         format!(
-                            "union `{subject}` cases changed from {} to {}",
+                            "public UDT union `{subject}` is reachable from the exported ABI; its cases changed from {} to {}; if this union is used as a storage key, stored values may no longer decode",
                             render_union_cases(&base_union.cases),
                             render_union_cases(&cand_union.cases)
                         ),
@@ -834,66 +856,127 @@ fn diff_types(base: &WasmInterface, cand: &WasmInterface, log: &mut ChangeLog) {
             }
         }
     }
-    for (list_base, list_cand, kind) in [
-        (&base.enums, &cand.enums, "enum"),
-        (&base.error_enums, &cand.error_enums, "error enum"),
-    ] {
-        for base_enum in list_base {
-            let subject = &base_enum.name;
-            let key = |cases: &[EnumCaseSpec]| -> Vec<(String, u32)> {
-                cases
-                    .iter()
-                    .map(|case| (case.name.clone(), case.value))
-                    .collect()
-            };
-            match list_cand.iter().find(|e| e.name == base_enum.name) {
-                None => {
-                    if cand.has_type(subject) {
-                        log.push(
-                            "wasm-type-changed",
-                            Severity::High,
-                            subject,
-                            format!("`{subject}` changed kind from {kind} to another UDT kind"),
-                        );
-                    } else {
-                        log.push(
-                            "wasm-type-removed",
-                            Severity::High,
-                            subject,
-                            format!("public {kind} `{subject}` is in the baseline spec but missing from the candidate"),
-                        );
-                    }
+    // Non-error public enums are storage-key candidates: any non-append change
+    // (reorder, removal, rename, discriminant value change, kind change) is a
+    // high storage-key-drift; append-only extension stays compatible low.
+    for base_enum in &base.enums {
+        let subject = &base_enum.name;
+        let key = |cases: &[EnumCaseSpec]| -> Vec<(String, u32)> {
+            cases
+                .iter()
+                .map(|case| (case.name.clone(), case.value))
+                .collect()
+        };
+        match cand.enums.iter().find(|e| e.name == base_enum.name) {
+            None => {
+                if cand.has_type(subject) {
+                    log.push(
+                        "storage-key-drift",
+                        Severity::High,
+                        subject,
+                        format!(
+                            "public UDT enum `{subject}` is a storage-key candidate; it changed kind from enum to another UDT kind and stored entries keyed by this enum may no longer decode"
+                        ),
+                    );
+                } else {
+                    log.push(
+                        "wasm-type-removed",
+                        Severity::High,
+                        subject,
+                        format!("public enum `{subject}` is in the baseline spec but missing from the candidate"),
+                    );
                 }
-                Some(cand_enum) => {
-                    let base_cases = key(&base_enum.cases);
-                    let cand_cases = key(&cand_enum.cases);
-                    if base_cases == cand_cases {
-                        continue;
-                    }
-                    let appended_only = cand_cases.len() > base_cases.len()
-                        && cand_cases[..base_cases.len()] == base_cases[..];
-                    if appended_only {
-                        log.push(
-                            "wasm-type-extended",
-                            Severity::Low,
-                            subject,
-                            format!(
-                                "{kind} `{subject}` appended cases {} (existing discriminants unchanged)",
-                                render_enum_cases(&cand_enum.cases[base_cases.len()..])
-                            ),
-                        );
-                    } else {
-                        log.push(
-                            "wasm-type-changed",
-                            Severity::High,
-                            subject,
-                            format!(
-                                "{kind} `{subject}` cases changed from {} to {}; existing discriminants or members broke",
-                                render_enum_cases(&base_enum.cases),
-                                render_enum_cases(&cand_enum.cases)
-                            ),
-                        );
-                    }
+            }
+            Some(cand_enum) => {
+                let base_cases = key(&base_enum.cases);
+                let cand_cases = key(&cand_enum.cases);
+                if base_cases == cand_cases {
+                    continue;
+                }
+                let appended_only = cand_cases.len() > base_cases.len()
+                    && cand_cases[..base_cases.len()] == base_cases[..];
+                if appended_only {
+                    log.push(
+                        "wasm-type-extended",
+                        Severity::Low,
+                        subject,
+                        format!(
+                            "public enum `{subject}` (storage-key candidate) appended cases {} at the end (existing discriminants unchanged)",
+                            render_enum_cases(&cand_enum.cases[base_cases.len()..])
+                        ),
+                    );
+                } else {
+                    log.push(
+                        "storage-key-drift",
+                        Severity::High,
+                        subject,
+                        format!(
+                            "public UDT enum `{subject}` is a storage-key candidate; cases changed from {} to {}; stored entries keyed by this enum may no longer decode",
+                            render_enum_cases(&base_enum.cases),
+                            render_enum_cases(&cand_enum.cases)
+                        ),
+                    );
+                }
+            }
+        }
+    }
+    // Error enums are #[contracterror] codes returned by the contract, not
+    // stored discriminants; their wording must never mention storage/stored.
+    for base_enum in &base.error_enums {
+        let subject = &base_enum.name;
+        let key = |cases: &[EnumCaseSpec]| -> Vec<(String, u32)> {
+            cases
+                .iter()
+                .map(|case| (case.name.clone(), case.value))
+                .collect()
+        };
+        match cand.error_enums.iter().find(|e| e.name == base_enum.name) {
+            None => {
+                if cand.has_type(subject) {
+                    log.push(
+                        "wasm-type-changed",
+                        Severity::High,
+                        subject,
+                        format!("`{subject}` changed kind from error enum to another UDT kind"),
+                    );
+                } else {
+                    log.push(
+                        "wasm-type-removed",
+                        Severity::High,
+                        subject,
+                        format!("public error enum `{subject}` is in the baseline spec but missing from the candidate"),
+                    );
+                }
+            }
+            Some(cand_enum) => {
+                let base_cases = key(&base_enum.cases);
+                let cand_cases = key(&cand_enum.cases);
+                if base_cases == cand_cases {
+                    continue;
+                }
+                let appended_only = cand_cases.len() > base_cases.len()
+                    && cand_cases[..base_cases.len()] == base_cases[..];
+                if appended_only {
+                    log.push(
+                        "wasm-type-extended",
+                        Severity::Low,
+                        subject,
+                        format!(
+                            "error enum `{subject}` appended error codes {} at the end; existing error codes unchanged",
+                            render_enum_cases(&cand_enum.cases[base_cases.len()..])
+                        ),
+                    );
+                } else {
+                    log.push(
+                        "wasm-type-changed",
+                        Severity::High,
+                        subject,
+                        format!(
+                            "error enum `{subject}` error codes returned by the contract changed from {} to {}",
+                            render_enum_cases(&base_enum.cases),
+                            render_enum_cases(&cand_enum.cases)
+                        ),
+                    );
                 }
             }
         }
@@ -1651,20 +1734,247 @@ mod tests {
             &[enum_entry(3, "Mode", &[("A", 0), ("B", 1), ("C", 2)])],
         );
         assert_eq!(appended.verdict, "pass");
-        assert!(appended
+        assert!(appended.changes.iter().all(|c| c.severity == Severity::Low));
+        let extended = appended
             .changes
             .iter()
-            .any(|c| c.rule == "wasm-type-extended" && c.severity == Severity::Low));
+            .find(|c| c.rule == "wasm-type-extended")
+            .expect("append-only enum extension must stay low wasm-type-extended");
+        assert_eq!(extended.subject, "Mode");
+        assert!(extended.message.contains("discriminants unchanged"));
 
         let reordered = diff_synthetic(&base, &[enum_entry(3, "Mode", &[("B", 1), ("A", 0)])]);
+        assert_eq!(reordered.verdict, "fail");
+        assert!(reordered.changes.iter().any(|c| {
+            c.rule == "storage-key-drift"
+                && c.severity == Severity::High
+                && c.subject == "Mode"
+                && c.message.contains("storage-key candidate")
+                && c.message.contains("stored entries")
+        }));
+
+        let removed = diff_synthetic(&base, &[enum_entry(3, "Mode", &[("A", 0)])]);
+        assert_eq!(removed.verdict, "fail");
+        assert!(removed.changes.iter().any(|c| {
+            c.rule == "storage-key-drift" && c.severity == Severity::High && c.subject == "Mode"
+        }));
+    }
+
+    #[test]
+    fn public_enum_storage_key_drift_names_enum_and_old_new_cases() {
+        // A non-error public enum with any name (not just `DataKey`) is a
+        // storage-key candidate when reachable from the exported ABI.
+        let base = vec![enum_entry(
+            3,
+            "VotesStorageKey",
+            &[("Admin", 0), ("Counter", 1), ("Total", 2)],
+        )];
+
+        let renamed = diff_synthetic(
+            &base,
+            &[enum_entry(
+                3,
+                "VotesStorageKey",
+                &[("Admin", 0), ("Votes", 1), ("Total", 2)],
+            )],
+        );
+        assert_eq!(renamed.verdict, "fail");
+        let drift = renamed
+            .changes
+            .iter()
+            .find(|c| c.rule == "storage-key-drift")
+            .expect("renamed public enum must raise storage-key-drift");
+        assert_eq!(drift.severity, Severity::High);
+        assert_eq!(drift.subject, "VotesStorageKey");
+        assert!(drift.message.contains("VotesStorageKey"));
+        assert!(drift.message.contains("[Admin=0, Counter=1, Total=2]"));
+        assert!(drift.message.contains("[Admin=0, Votes=1, Total=2]"));
+        assert!(drift.message.contains("public UDT enum"));
+        assert!(drift.message.contains("storage-key candidate"));
+        assert!(drift
+            .message
+            .contains("stored entries keyed by this enum may no longer decode"));
+
+        let discriminant_changed = diff_synthetic(
+            &base,
+            &[enum_entry(
+                3,
+                "VotesStorageKey",
+                &[("Admin", 0), ("Counter", 5), ("Total", 2)],
+            )],
+        );
+        assert_eq!(discriminant_changed.verdict, "fail");
+        assert!(discriminant_changed.changes.iter().any(|c| {
+            c.rule == "storage-key-drift"
+                && c.severity == Severity::High
+                && c.message.contains("Counter=1")
+                && c.message.contains("Counter=5")
+        }));
+
+        // Matching discriminants are not enough when the order changed.
+        let reordered = diff_synthetic(
+            &base,
+            &[enum_entry(
+                3,
+                "VotesStorageKey",
+                &[("Counter", 1), ("Admin", 0), ("Total", 2)],
+            )],
+        );
         assert_eq!(reordered.verdict, "fail");
         assert!(reordered
             .changes
             .iter()
-            .any(|c| c.rule == "wasm-type-changed" && c.subject == "Mode"));
+            .any(|c| c.rule == "storage-key-drift" && c.severity == Severity::High));
 
-        let removed = diff_synthetic(&base, &[enum_entry(3, "Mode", &[("A", 0)])]);
+        // Renaming the enum type itself removes the baseline enum (high).
+        let type_renamed = diff_synthetic(
+            &base,
+            &[enum_entry(
+                3,
+                "VotesKey",
+                &[("Admin", 0), ("Counter", 1), ("Total", 2)],
+            )],
+        );
+        assert_eq!(type_renamed.verdict, "fail");
+        assert!(type_renamed.changes.iter().any(|c| {
+            c.rule == "wasm-type-removed"
+                && c.severity == Severity::High
+                && c.subject == "VotesStorageKey"
+        }));
+
+        // Changing the enum into another UDT kind is a non-append change (high).
+        let kind_changed = diff_synthetic(
+            &base,
+            &[union_entry("VotesStorageKey", "None", "Single", &[&t(4)])],
+        );
+        assert_eq!(kind_changed.verdict, "fail");
+        assert!(kind_changed.changes.iter().any(|c| {
+            c.rule == "storage-key-drift"
+                && c.severity == Severity::High
+                && c.subject == "VotesStorageKey"
+                && c.message.contains("changed kind from enum")
+        }));
+    }
+
+    #[test]
+    fn public_union_case_shape_change_is_storage_aware_high() {
+        let base = vec![union_entry("KeyPayload", "None", "Single", &[&t(4)])];
+        let type_changed = diff_synthetic(
+            &base,
+            &[union_entry("KeyPayload", "None", "Single", &[&t(6)])],
+        );
+        assert_eq!(type_changed.verdict, "fail");
+        let change = type_changed
+            .changes
+            .iter()
+            .find(|c| c.rule == "storage-key-type-changed")
+            .expect("union case type-shape change must raise storage-key-type-changed");
+        assert_eq!(change.severity, Severity::High);
+        assert_eq!(change.subject, "KeyPayload");
+        assert!(change.message.contains("public UDT union"));
+        assert!(change.message.contains("KeyPayload"));
+        assert!(change.message.contains("exported ABI"));
+        assert!(change.message.contains("storage key"));
+        assert!(change
+            .message
+            .contains("stored values may no longer decode"));
+        assert!(change.message.contains("Single(U32)"));
+        assert!(change.message.contains("Single(U64)"));
+
+        let renamed_case = diff_synthetic(
+            &base,
+            &[union_entry("KeyPayload", "None", "Only", &[&t(4)])],
+        );
+        assert_eq!(renamed_case.verdict, "fail");
+        assert!(renamed_case.changes.iter().any(|c| {
+            c.rule == "storage-key-type-changed"
+                && c.severity == Severity::High
+                && c.message.contains("Single(U32)")
+                && c.message.contains("Only(U32)")
+        }));
+
+        // Removing the public union stays a high wasm-type-removed finding.
+        let removed = diff_synthetic(&base, &[]);
         assert_eq!(removed.verdict, "fail");
+        assert!(removed
+            .changes
+            .iter()
+            .any(|c| c.rule == "wasm-type-removed" && c.severity == Severity::High));
+    }
+
+    #[test]
+    fn error_enum_changes_use_error_code_wording_not_storage() {
+        let base = vec![enum_entry(4, "Failure", &[("Denied", 7), ("NotReady", 8)])];
+        let assert_no_storage_wording = |message: &str| {
+            let lowered = message.to_lowercase();
+            assert!(
+                !lowered.contains("stored"),
+                "error wording must not say stored: {message}"
+            );
+            assert!(
+                !lowered.contains("storage"),
+                "error wording must not say storage: {message}"
+            );
+            assert!(
+                !lowered.contains("discriminant"),
+                "error wording must not say discriminant: {message}"
+            );
+        };
+
+        let changed = diff_synthetic(
+            &base,
+            &[enum_entry(4, "Failure", &[("Denied", 7), ("Pending", 8)])],
+        );
+        assert_eq!(changed.verdict, "fail");
+        let change = changed
+            .changes
+            .iter()
+            .find(|c| c.rule == "wasm-type-changed")
+            .expect("error enum change must keep high wasm-type-changed");
+        assert_eq!(change.severity, Severity::High);
+        assert_eq!(change.subject, "Failure");
+        assert!(change.message.contains("error enum `Failure`"));
+        assert!(change
+            .message
+            .contains("error codes returned by the contract changed"));
+        assert!(change.message.contains("[Denied=7, NotReady=8]"));
+        assert!(change.message.contains("[Denied=7, Pending=8]"));
+        assert_no_storage_wording(&change.message);
+
+        let reordered = diff_synthetic(
+            &base,
+            &[enum_entry(4, "Failure", &[("NotReady", 8), ("Denied", 7)])],
+        );
+        assert_eq!(reordered.verdict, "fail");
+        let change = reordered
+            .changes
+            .iter()
+            .find(|c| c.rule == "wasm-type-changed")
+            .expect("error enum reorder must keep high wasm-type-changed");
+        assert_eq!(change.severity, Severity::High);
+        assert!(change
+            .message
+            .contains("error codes returned by the contract changed"));
+        assert_no_storage_wording(&change.message);
+
+        let appended = diff_synthetic(
+            &base,
+            &[enum_entry(
+                4,
+                "Failure",
+                &[("Denied", 7), ("NotReady", 8), ("Expired", 9)],
+            )],
+        );
+        assert_eq!(appended.verdict, "pass");
+        let extended = appended
+            .changes
+            .iter()
+            .find(|c| c.rule == "wasm-type-extended")
+            .expect("error enum append stays low wasm-type-extended");
+        assert_eq!(extended.severity, Severity::Low);
+        assert!(extended.message.contains("appended error codes"));
+        assert!(extended.message.contains("Expired=9"));
+        assert_no_storage_wording(&extended.message);
     }
 
     #[test]
