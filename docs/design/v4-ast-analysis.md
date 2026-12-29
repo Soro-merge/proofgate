@@ -1,14 +1,22 @@
 # Design: scanner v4 — AST-based analysis pass (`syn`), G3 / G13 precision wave
 
-Status: **PLANNED — not implemented.** Design date: 2026-12-29. This is the
+Status: **PARTIALLY SHIPPED — the pragmatic G13 subset landed in `4903ee7` (2026-12-29);
+the `syn` AST pass itself remains PLANNED.** Design date: 2026-12-29. This is the
 code-level plan for replacing the shipped heuristic source parser with a
 real-AST pass (ROADMAP items **G3** — AST/module-path/path-sensitive
-analysis — and **G13** — the corpus-proven precision defects). **Nothing here
-has been built or shipped:** `crates/guard/src/scan.rs` and
-[crates/guard/src/wasm.rs](../../crates/guard/src/wasm.rs) are unchanged,
-`guard 3.0.0` remains the released tool, and the v3.0.0 release assets,
-prebuilt binaries and committed corpus evidence stay frozen. Line numbers
-cite the current files on `main`.
+analysis — and **G13** — the corpus-proven precision defects). Shipped on `main`
+in `4903ee7` (unreleased; `guard 3.0.0` stays the released tool and the v3.0.0
+release assets, prebuilt binaries and committed corpus evidence stay frozen):
+literal-aware `sanitise` (phase A, sanitise half), unchanged-file scoping and
+tree-wide same-signature move resolution (phase C/D subset, name/signature only
+— no module-path or `pub use` resolution), and `fuzz`/`benches` exclusion.
+[crates/guard/src/wasm.rs](../../crates/guard/src/wasm.rs) is unchanged. Corpus
+effect (v4 rerun, [real-scans-v4.md](../field-reports/real-scans-v4.md)): 242 → 95
+findings, 21 TP / 74 FP, 156 → 0 control findings; remaining: 59 same-name FPs in
+changed files, 15 helper-misattribution FPs, 2 Reflector false negatives caused by
+the tree-wide signature suppression (see §4 phase E criterion — that criterion is
+not met yet). Line numbers cite the files as of the design date and may have
+shifted with the shipped subset.
 
 Evidence base: the G4 corpus scan
 ([docs/field-reports/real-scans-v3.md](../field-reports/real-scans-v3.md),
@@ -184,10 +192,10 @@ below is claimed as measured.
 
 | Phase | Scope | Owner artifact | Verification | Status |
 | --- | --- | --- | --- | --- |
-| A | Literal-aware sanitise + per-file parse-error recovery (`parse_warnings`) | `crates/guard/src/scan.rs`, new fixtures (D-Indexer `b'{'`, malformed tree) | `cargo test -p guard`; both corpus parse-failure pairs produce partial reports, not exit 2 | NOT DONE |
+| A | Literal-aware sanitise + per-file parse-error recovery (`parse_warnings`) | `crates/guard/src/scan.rs`, new fixtures (D-Indexer `b'{'`, malformed tree) | `cargo test -p guard`; both corpus parse-failure pairs produce partial reports, not exit 2 | PARTIAL (sanitise SHIPPED in `4903ee7`, D-Indexer now scans; per-file parse recovery NOT DONE — QuickLendX still exit 2) |
 | B | `syn` extraction layer behind `FnInfo`/`EnumInfo`; `#[contractimpl]`/`#[contracttrait]` entrypoint recognition | `crates/guard/src/scan.rs` (+ `syn` in workspace `Cargo.toml`) | existing 114 workspace tests stay green; new unit tests per fixture | NOT DONE |
-| C | Impl-block-aware pairing + unchanged-file scoping (G13 items 2–3) | `crates/guard/src/scan.rs` | corpus rerun: 154 same-name + 2 heuristic FPs gone/labelled; controls produce nothing reportable | NOT DONE |
-| D | Module-path + `pub use` resolution; move/rename tracking (G13 item 4) | `crates/guard/src/scan.rs` | corpus rerun: 50 moved/renamed FPs paired or labelled `rename-uncertain` | NOT DONE |
+| C | Impl-block-aware pairing + unchanged-file scoping (G13 items 2–3) | `crates/guard/src/scan.rs` | corpus rerun: 154 same-name + 2 heuristic FPs gone/labelled; controls produce nothing reportable | PARTIAL (unchanged-file scoping SHIPPED in `4903ee7`: controls 156 → 0; impl-block-aware pairing NOT DONE: 59 same-name FPs remain in changed files) |
+| D | Module-path + `pub use` resolution; move/rename tracking (G13 item 4) | `crates/guard/src/scan.rs` | corpus rerun: 50 moved/renamed FPs paired or labelled `rename-uncertain` | PARTIAL (tree-wide same-signature move suppression SHIPPED in `4903ee7`: 50 moved FPs gone; module-path/`pub use` resolution NOT DONE; trade-off: 2 Reflector TPs suppressed because same-signature functions exist in other contracts) |
 | E | Path-sensitive `require_auth`; helper-vs-entrypoint filtering (G13 item 1 completes the set with A) | `crates/guard/src/scan.rs` | corpus rerun: 15 misattributed FPs resolved; **all 21 baseline TPs still found**; blend/example-dapp trait-impl changes now caught | NOT DONE |
 | F | Wasm storage-key diff (public UDTs) | `crates/guard/src/wasm.rs`, CLI flag | `guard wasm diff` on two built wasms with a renamed storage enum → high finding | NOT DONE (optional/staged) |
 | G | Report/schema/version: `parse_warnings` field in `schemas/report.json` + validator, tool-version bump, CHANGELOG, field-report update, ROADMAP G3/G13 status | `schemas/`, `crates/guard/src/report.rs`, docs | `python scripts/validate-schemas.py`; `python scripts/check-doc-links.py`; corpus evidence committed | NOT DONE |

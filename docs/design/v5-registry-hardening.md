@@ -234,13 +234,17 @@ guarded (`CDUQ4WEW...`) keep serving the frozen record untouched.
 
 - **New crate** `contracts/registry-hardened` (+ `contracts/guarded-v2`),
   added to the workspace `members` in [Cargo.toml](../../Cargo.toml). The
-  existing crates and their tests stay exactly as they are (frozen): v1's 3
-  tests ([contracts/registry/src/test.rs](../../contracts/registry/src/test.rs))
-  and v2's ~20 tests
-  ([contracts/registry-timelock/src/test.rs](../../contracts/registry-timelock/src/test.rs))
-  are not modified. There are no contract snapshot fixtures today; none need
-  updating. The `guard` CLI fixtures and `crates/guard/tests/cli.rs` are
-  unaffected (the CLI never calls the registries in tests).
+  existing crates keep their frozen contract source and prebuilt wasms. Test
+  counts as of 2026-12-29: v1 has 3 tests
+  ([contracts/registry/src/test.rs](../../contracts/registry/src/test.rs)); v2 has
+  23 tests
+  ([contracts/registry-timelock/src/test.rs](../../contracts/registry-timelock/src/test.rs);
+  the 2026-12-29 P5.6 batch added 2 characterization tests plus 2 snapshot JSONs,
+  both recorded as new files — the pre-existing tests and snapshots are untouched).
+  The repo holds 28 contract snapshot JSON fixtures under `contracts/`; the new
+  crate adds its own snapshots and does not modify existing ones. The `guard` CLI
+  fixtures and `crates/guard/tests/cli.rs` are unaffected (the CLI never calls the
+  registries in tests).
 - New tests, mapped to the defects (each one is the acceptance criterion for
   the matching change):
   1. D1: attest/`upgrade_allowed` with a lying `admin_id` shim argument aborts

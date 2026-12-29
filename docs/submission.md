@@ -243,6 +243,6 @@ hardening and the external items remain **PLANNED**.
   redeploy plan. Details:
   [docs/design/v5-registry-hardening.md](design/v5-registry-hardening.md).
 - **Receipt storage growth:** the companion research note on per-key
-  persistent receipts, entry-size and rent measurement is being written in
-  parallel at
-  [docs/research/registry-storage-growth.md](research/registry-storage-growth.md).
+  persistent receipts, entry-size and rent measurement is shipped at
+  [docs/research/registry-storage-growth.md](research/registry-storage-growth.md)
+  (rent figures are characterized, not verified on-chain).

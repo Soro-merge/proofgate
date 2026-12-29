@@ -13,8 +13,10 @@ Release tags carry suffixes (`v1.0.0-hackathon`, `v1.1.0-hardening`); the
 Owner-granted next-wave work (ROADMAP P5.1–P5.10). No CLI behaviour, schema,
 contract source, prebuilt wasm, release asset or frozen v1/v2/v3 evidence
 changes; `guard` remains 3.0.0 and the vulnerable-fixture report digest is
-byte-identical. Workspace tests go from 114 to **158 passed** (guard unit
-70 → 73, new `parser_props` 39, registry-timelock 21 → 23).
+byte-identical. Workspace tests go from 114 to **158 executed / 129 unique**
+(guard 130 executed / 101 unique: unit 70 → 73, new `parser_props` 39 of which 10 are new property
+tests and 29 re-run the scan/report module unit tests via the `#[path]` include; registry-timelock
+21 → 23).
 
 ### Added
 
