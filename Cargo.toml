@@ -5,6 +5,8 @@ members = [
     "contracts/registry-timelock",
     "contracts/guarded",
     "contracts/candidate",
+    "contracts/registry-hardened",
+    "contracts/guarded-v2",
     "crates/guard",
 ]
 

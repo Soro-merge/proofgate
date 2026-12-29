@@ -1,14 +1,15 @@
 # Design: registry v3 hardening (G5) — bound admin, receipt caps, separate rotation authority, events
 
-Status: **PLANNED — not implemented.** Design date: 2026-12-29. This is a
-code-level plan for a future hardened registry (working name
-`contracts/registry-hardened`) and a matching guarded contract. **Nothing in
-this document has been built, compiled, deployed, or committed to
-`contracts/`:** the contract sources, the deployed testnet contracts, the
-prebuilt wasms in [contracts/prebuilt/](../../contracts/prebuilt) and the v1
-deployment record are **frozen for the v3.0.0 submission record**
-(ROADMAP item G5: "touches frozen prebuilt wasms/deployment; post-deadline
-work"). Line numbers cite the current files as they exist on `main` today.
+Status: **IMPLEMENTED AND UNIT-TESTED on 2026-12-29 — not deployed.** The
+additive contract crates `contracts/registry-hardened` and
+`contracts/guarded-v2`, their tests and the new wasm artifacts in
+[`contracts/prebuilt-v3/`](../../contracts/prebuilt-v3) are built and merged to
+`main` for the v3.0.0 submission record. The frozen v1/v2 contract sources, the
+deployed testnet contracts, the prebuilt wasms in
+[`contracts/prebuilt/`](../../contracts/prebuilt) and the v1 deployment record
+were **not modified**, and no new contract has been deployed. Line numbers in
+the problem analysis below cite the frozen shipped files as they exist on
+`main`; the implementation notes at the end describe the new crates.
 
 Related: [docs/threat-model.md](../threat-model.md) §3 gaps 1–7 (the code
 findings this plan answers), the shipped rotation design
@@ -322,11 +323,51 @@ no mainnet, no changes to the frozen v1 record:
 
 ## 8. Explicit frozen statement
 
-As of this document (2026-12-29): **no contract source file, no prebuilt
-wasm, no deployment record, no release asset and no frozen evidence file was
-changed.** `contracts/registry`, `contracts/registry-timelock`,
-`contracts/guarded`, `contracts/candidate`, `contracts/prebuilt/*.wasm`,
-`deployments/testnet.json` and `docs/evidence/testnet.md` remain exactly as
-the v3.0.0 record has them; the deployed testnet contracts keep running the
-frozen wasms. Everything in sections 2–7 is a plan with statuses NOT DONE
-until its verification outputs exist.
+At the time of the original design (before implementation), no contract source
+file, prebuilt wasm, deployment record, release asset or frozen evidence file
+was changed. The frozen v1/v2 artifacts remain in that state:
+`contracts/registry`, `contracts/registry-timelock`, `contracts/guarded`,
+`contracts/candidate`, `contracts/prebuilt/*.wasm`, `deployments/testnet.json`
+and `docs/evidence/testnet.md` are byte-identical to the v3.0.0 record, and the
+deployed testnet contracts keep running the frozen wasms.
+
+## 9. Implementation notes (2026-12-29)
+
+The G5 work was delivered additively in two new workspace crates:
+
+- `contracts/registry-hardened` — D1–D4 and events. Receipts are stored per
+  `(contract_id, wasm_hash)` pair in persistent storage with TTL extension, so
+  failed receipts no longer consume the three-attester cap. Failed receipts can
+  be replaced in place by the same attester (`FailedReceiptReplaced`) or
+  explicitly deleted (`retract_failed`, `FailedReceiptRetracted`); passing
+  receipts are immutable. Rotation is governed by a separate three-address
+  guardian set, and a rotation proposal carries its proposer.
+- `contracts/guarded-v2` — D5: validates `1 <= min_quorum <= 3` and
+  `delay_ledgers > 0` in the constructor, requires the stored admin's auth,
+  calls `upgrade_allowed_bound(contract_id, wasm_hash, min_quorum)` on the
+  configured registry, enforces the returned `quorum_ledger + delay_ledgers`
+  boundary, then calls `update_current_contract`.
+
+**ABI adaptation decision.** Soroban `#[contractimpl]` exports have a fixed
+arity per symbol, so the old admin-argument signatures and the new bound-admin
+signatures cannot share a symbol. The original names `attest` (6 args),
+`passing_count` (4 args) and `upgrade_allowed` (5 args including
+`min_quorum`) are kept as compatibility shims with the original arity: each
+calls `<contract_id>.admin()` and aborts when the caller-supplied `admin_id`
+does not match. New code uses the no-admin entrypoints `attest_bound`,
+`passing_count_bound` and `upgrade_allowed_bound`; `guarded-v2` calls
+`upgrade_allowed_bound`.
+
+**Verification.** 53 new unit tests (42 in `registry-hardened`, 11 in
+`guarded-v2`) pass, and the full workspace suite reports 233 executed tests
+with 0 failures (169 before G5 + 64 from the new crates). `cargo fmt --all
+--check` and `cargo clippy --workspace --all-targets -- -D warnings` pass. The
+new wasm artifacts and their SHA-256 hashes are recorded in
+`contracts/prebuilt-v3/README.md`. They were built with `stellar 30.1.0`; a
+plain native `cargo build` of the dylibs is not used because this Windows MinGW
+toolchain cannot link the large native cdylib (`export ordinal too large`). The
+build is reproducible with `stellar contract build` from each crate directory.
+
+**Still not done:** no testnet or mainnet deployment, no
+`deployments/testnet.json` update, no new transaction hashes and no external
+audit of the new crates.
