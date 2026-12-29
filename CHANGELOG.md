@@ -52,6 +52,14 @@ byte-identical. Workspace tests go from 114 to **158 passed** (guard unit
   tests for literals/lifetimes, self-scan cleanliness and tree-wide move
   resolution. Fixture findings and digests unchanged (verified).
 
+- Corpus v4 rerun (2026-12-29; `docs/field-reports/real-scans-v4.md` +
+  `real-scans-v4-results.json`; v3 evidence frozen): 20 pinned pairs, 19
+  valid / 1 exit-2 (QuickLendX pinned source is malformed), **95 findings,
+  21 TP / 74 FP** (was 242 / 21 / 221; precision 8.7% -> 22.1%), 0
+  base-vs-base control findings (was 156), D-Indexer now scanned (2 TP).
+  Remaining 59 same-name FPs in changed files, 15 helper-misattribution FPs
+  and 2 Reflector false negatives are documented for the next wave.
+
 ## [Unreleased] - 2026-12-25 (post-3.0.0 judge-gap hardening; version stays 3.0.0)
 
 No CLI behaviour, schema, contract, prebuilt wasm, release asset or frozen
