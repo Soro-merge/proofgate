@@ -141,3 +141,38 @@ stay untouched; no new release.
   and `Proofgate Demo` run
   [52403597662](https://github.com/Soro-merge/proofgate/actions/runs/52403597662)
   success.
+
+## Audit trail - P5 scanner-precision wave (2026-12-29)
+
+- Owner grant 2026-12-29: implement remaining code-side gaps. Frozen v1/v2/v3
+  evidence, prebuilt wasms, deployments, releases and version `3.0.0` unchanged.
+- Batch commit `4903ee7` (12 files, +4706/-40): literal-aware `sanitise`,
+  unchanged-file scoping, tree-wide move resolution, `fuzz`/`benches` exclusion,
+  regression + property tests, G12 characterization tests, G3/G5 design docs,
+  G12 storage-growth research note, submission addendum, ROADMAP/README/CHANGELOG.
+  Local gates: `cargo test --workspace` **158 passed, 0 failed**; `cargo fmt
+  --all -- --check` exit 0; `cargo clippy --workspace --all-targets -- -D
+  warnings` exit 0; `python scripts/validate-schemas.py` 8 files / 4 schemas / 0
+  errors; vulnerable-fixture digest byte-identical.
+- Corpus v4 rerun (2026-12-29, `--jobs 1 --self-scan`, guard SHA-256
+  `c7ba8614...`): 20 pinned pairs, 19 valid / 1 exit-2 (QuickLendX malformed
+  source), **95 findings: 21 TP / 74 FP** (was 242 / 21 / 221; precision 8.7% ->
+  22.1%), 0 base-vs-base control findings (was 156), D-Indexer now scanned (2
+  TP). Remaining: 59 same-name FPs in changed files, 15 helper-misattribution
+  FPs, 2 Reflector false negatives from tree-wide suppression (documented in
+  `docs/field-reports/real-scans-v4.md` section 8).
+- Evidence commit `f03caa2` (`docs/field-reports/real-scans-v4.md` +
+  `real-scans-v4-results.json`); roadmap/changelog update `b20cb21` (HEAD).
+  Doc links 164 checked / 0 broken in 36 files; schemas 8 files / 4 schemas / 0
+  errors.
+- GitHub Actions on `b20cb21` (push): `ci` run
+  [52436543929](https://github.com/Soro-merge/proofgate/actions/runs/52436543929)
+  success; `Proofgate Demo` run
+  [52436543880](https://github.com/Soro-merge/proofgate/actions/runs/52436543880)
+  success.
+- Remaining gaps (honest): G13 next wave (impl-block-aware pairing, `pub use`/
+  module-path resolution, helper-misattribution gating), G3 full `syn` AST pass,
+  G5 behavior hardening (frozen wasm; design only), G2 live DoraHacks paste
+  (owner-only), G6 external traction and G12 external audit (external). `DONE.md`
+  / `ORBIT_PROJECT_COMPLETE` remain unwritten.
+
