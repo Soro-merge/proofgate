@@ -77,7 +77,7 @@ frozen v1/v2/v3/v4 evidence untouched; the v5 rerun writes new evidence files on
 | P6.3 | `#[contractimpl]` entrypoint gating (`is_entry_point`; inherent `pub` + trait-impl methods without `pub`; `__constructor` excluded; legacy `pub fn` fallback when no contractimpl exists) | `crates/guard/src/scan.rs` | `contractimpl_gating_excludes_helpers_from_entrypoint_rules`; `contractimpl_trait_method_without_pub_is_an_entrypoint`; corpus v5 removes 15 helper FPs, 4 Reflector `cost.rs`, 2 Pactwright, 2 dapp helpers and 1 `create_share_token`; reports Blend 2, dapp 3 and relocated soroswap trait-impl TPs | DONE (2026-12-29, `55635d6`) |
 | P6.4 | Local gates on `55635d6` | `crates/guard/src/scan.rs`, `crates/guard/tests/parser_props.rs` | `cargo test --workspace` **169 passed / 0 failed** (135 unique; guard 141 executed / 107 unique: 78 unit + 18 CLI + 45 parser_props = 11 property + 34 re-run module tests); `cargo fmt --all -- --check` exit 0; `cargo clippy --workspace --all-targets -- -D warnings` exit 0; vulnerable-fixture digest `a4c68303...` unchanged; links 166/0; schemas 8 files / 4 schemas / 0 errors | DONE (2026-12-29) |
 | P6.5 | v5 corpus rerun (new evidence files only; v3/v4 frozen) | `docs/field-reports/real-scans-v5.md`, `real-scans-v5-results.json` | 20 pairs, 19 valid / 1 exit-2 (QuickLendX malformed source); **26 findings, 26 TP / 0 FP** (precision 100%, was 22.1%), 0 control findings; guard SHA-256 `5e9527b5...`; report + evidence JSON committed | DONE (2026-12-29) |
-| P6.6 | Docs refresh: design statuses, README test counts/report link, CHANGELOG, submission addendum, ROADMAP G3/G4/G10/G13 | `docs/design/v4-ast-analysis.md`, `README.md`, `CHANGELOG.md`, `docs/submission.md`, `ROADMAP.md` | link check and schema validator green; no frozen file modified (diff reviewed) | DONE (2026-12-29, `de38f4f`) |
+| P6.6 | Docs refresh: design statuses, README test counts/report link, CHANGELOG, submission addendum, ROADMAP G3/G4/G10/G13 | `docs/design/v4-ast-analysis.md`, `README.md`, `CHANGELOG.md`, `docs/submission.md`, `ROADMAP.md` | link check and schema validator green; no frozen file modified (diff reviewed) | DONE (2026-12-29, `de38f4f`; its frozen-index edit reverted in `db4047a`, doc-accuracy fixes in `db4047a`) |
 | P6.7 | GitHub Actions verification of the pushed docs/evidence commit | `.github/workflows/` | `ci` run 52512606042 success; `Proofgate Demo` run 52512605873 success (8/8) on `de38f4f` | DONE (2026-12-29) |
 
 
@@ -217,9 +217,28 @@ frozen v1/v2/v3/v4 evidence untouched; the v5 rerun writes new evidence files on
 - Evidence/docs commit `de38f4f` (9 files, +1636/-59):
   `docs/field-reports/real-scans-v5.md` + `real-scans-v5-results.json`, ROADMAP
   G3/G4/G10/G13 + P6, CHANGELOG, README, FEATURE-GUIDE, design statuses,
-  submission addendum, verification index. Doc links 186 checked / 0 broken in 37
-  files; schemas 8 files / 4 schemas / 0 errors. Frozen v1/v2/v3/v4 evidence,
-  `bin/guard.exe`, prebuilt wasms, deployments and version `3.0.0` untouched.
+  submission addendum (it also edited the `docs/verification/README.md` index,
+  which is inside the frozen `docs/verification/` directory; that edit was
+  reverted in `db4047a`). Doc links 186 checked / 0 broken in 37 files; schemas
+  8 files / 4 schemas / 0 errors. Frozen v1/v2/v3/v4 evidence, `bin/guard.exe`,
+  prebuilt wasms, deployments and version `3.0.0` untouched.
+- Blind-judge audit of `d8832c3` (report-only, 2026-12-29): **88.0 / 100,
+  BLOCK** (Working product 28.0 / Innovation 22.0 / Market fit 19.5 / Code
+  quality 18.5), up from 84.5 / 100 on `6f85383`; all evidence claims (169/135
+  tests, v5 26 findings 26 TP / 0 FP, digests, SHAs, schemas, links, CI runs)
+  reproduced. Three doc-accuracy defects were fixed in `db4047a`: the v5
+  Reflector paragraph mis-attributed the `PriceOracleContractBase::version` FP
+  to v4 (it was a v3 FP, already absent from v4), and the CHANGELOG/P6 helper-FP
+  split said "Reflector cost/version 5" (the 15 helper FPs are 6 OZ governor + 2
+  Pactwright + 4 Reflector `cost.rs` + 2 dapp + 1 soroban-examples). `db4047a`
+  also reverted the `docs/verification/README.md` edit so `git diff a9f1716..HEAD
+  -- docs/verification/` is empty; doc links now 184 checked / 0 broken in 37
+  files; schemas 8 files / 4 schemas / 0 errors; `proofgate/` tree clean.
+- GitHub Actions on `db4047a` (fix commit): `ci` run
+  [52513793382](https://github.com/Soro-merge/proofgate/actions/runs/52513793382)
+  success (all steps); `Proofgate Demo` run
+  [52513793254](https://github.com/Soro-merge/proofgate/actions/runs/52513793254)
+  success (8/8 jobs).
 - GitHub Actions on `de38f4f` (push): `ci` run
   [52512606042](https://github.com/Soro-merge/proofgate/actions/runs/52512606042)
   success (all steps, including doc-link check and both demo variants);
