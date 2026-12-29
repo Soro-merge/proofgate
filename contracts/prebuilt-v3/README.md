@@ -1,4 +1,4 @@
-# Prebuilt wasm artifacts — v3 hardening (G5 addendum)
+﻿# Prebuilt wasm artifacts â€” v3 hardening (G5 addendum)
 
 These two wasm files are the **additive** v3.0.0 hardening candidates described in
 [`docs/design/v5-registry-hardening.md`](../../docs/design/v5-registry-hardening.md).
@@ -37,8 +37,9 @@ admin is trusted on the guarded path.
 
 - Unit-tested in the workspace (`registry-hardened`: 42 tests; `guarded-v2`:
   11 tests, using a local `MockRegistry`). Workspace total at the merge commit:
-  233 executed tests, 0 failed.
+  222 executed tests, 0 failed.
 - **Not deployed to testnet or mainnet.** The shipped testnet registry/guarded
   deployment in [`deployments/testnet.json`](../../deployments/testnet.json) is
   unchanged and still points at the frozen v1/v2 wasms.
 - The frozen `contracts/prebuilt/*` files were not modified.
+

@@ -1,12 +1,23 @@
 # Proofgate
 
+**Proofgate verifies Soroban upgrades before they ship.** It scans a baseline-vs-candidate contract pair for upgrade hazards, records a 2-of-3 attester quorum on-chain, enforces a review delay, and lets anyone recompute the proof from source and wasm — so a contract cannot upgrade on an unverified build.
+
+**▶ Live demo (read-only dashboard): https://soro-merge.github.io/proofgate/**  
+**🎬 Demo video: [demo-video.mp4](demo-video.mp4)** · **📄 Proof pack: [docs/judging-evidence.md](docs/judging-evidence.md)** · **⛓ Testnet: [deployments/testnet.json](deployments/testnet.json)**
+
+### 10-second quickstart
+
+```bash
+git clone https://github.com/Soro-merge/proofgate && cd proofgate
+bash scripts/demo.sh
+```
+
+No Rust toolchain is needed if a prebuilt `guard` binary is in `bin/`; otherwise the script uses `cargo run -p guard`. The demo scans the vulnerable pair (6 findings), scans the remediated pair (0 findings), produces an attestation receipt, recomputes every field, and rejects a tampered receipt. To see the on-chain gate, run `bash scripts/demo.sh --live` with a testnet identity.
+
 *Soroban upgrades that can't ship without proof.* (Working title during development: Upgrade Guard.)
 
 **New product, new repository — not a fork, plugin or upgrade of any existing tool.** The on-chain
 policy gate and the `guard` CLI were written from scratch inside the hackathon window.
-
-**A Soroban contract that cannot be upgraded until the new wasm has a 2-of-3 attester quorum and an
-enforced review delay — with receipts anyone can recompute for themselves.**
 
 Today, a careful Soroban team upgrades a live contract with `admin.require_auth()` or a multisig plus a
 timelock. That still lets signers approve an **unverified** build: nothing independent checks the artifact.

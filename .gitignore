@@ -12,3 +12,5 @@ bin/guard.exe
 /public
 __pycache__/
 *.pyc
+
+.demo-video-work/

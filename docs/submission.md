@@ -4,8 +4,11 @@
 Stellar Hacks: Full Orbit and is **under review**. Build:
 https://dorahacks.io/build/55387
 
-The text below records the submitted project content and supporting evidence. The optional narrated
-video remains unrecorded; the linked MP4/GIF is a real-output clip rendered from the actual terminal log.
+The text below records the submitted project content and supporting evidence. A fresh
+**96.8-second narrated demo** recorded with the `demo-video` skill is at
+[`demo-video.mp4`](../demo-video.mp4) (H.264 1920×1080 + AAC, free Windows SAPI voice);
+it covers the scanner, verifier CLI, timelocked registry and the live public dashboard.
+The earlier 92-second narrated clip is at `docs/media/proofgate-demo-narrated.mp4`.
 
 ---
 
