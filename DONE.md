@@ -101,6 +101,16 @@ Self-attestation and non-allowlisted attester: rejected.
   session. The page still shows the earlier narrated-video link and old commit `8364b51`
   reference. See Honest gaps.
 
+## Final commit and Pages rebuild
+
+- Final main commit: `7f42cad1998e441872adb2b4cb3d1d5f75292d98` (`7f42cad`).
+- Pages rebuild run `52594364842` completed; live manifest now reports
+  `"source_commit": "7f42cad1998e441872adb2b4cb3d1d5f75292d98"` at
+  https://soro-merge.github.io/proofgate/data/manifest.json, so the live
+  dashboard serves the latest version.
+- The dashboard bundle hashes changed as expected from the rebuilt `guard`
+  binary (`guard_binary_sha256` updated to `5b6a5e67…`).
+
 ## Honest gaps
 
 1. **DoraHacks page not updated with final video link/commit** — Chrome session for
@@ -109,10 +119,9 @@ Self-attestation and non-allowlisted attester: rejected.
    sign in at https://dorahacks.io/build/55387 → Edit → set website/video to
    `https://github.com/Soro-merge/proofgate/blob/main/demo-video.mp4` (or upload
    `demo-video.mp4`) and update the commit reference to the final commit.
-2. **Live Pages dashboard build metadata** — the dashboard is rebuilt by
-   `.github/workflows/pages.yml`; a fresh `workflow_dispatch` rebuild on the final commit
-   is required to make its `source_commit` field show the latest commit (site content itself
-   is the same 13 bundles; no product UI changed).
+2. **Live Pages dashboard** — resolved: workflow run `52594364842` on `7f42cad`
+   rebuilt Pages; manifest `source_commit` now matches `7f42cad` (verified via
+   webfetch). The site content is the same 13 bundles; no product UI changed.
 3. **Scanner AST/parse recovery** — the planned `syn`-based parser upgrade, parse-warning
    recovery and path-sensitive `require_auth` are still **not implemented**; the scanner
    remains the heuristic 10-rule v3 scanner (26/26 TP on v5 corpus).
