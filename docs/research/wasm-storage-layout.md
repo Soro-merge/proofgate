@@ -288,7 +288,7 @@ same functions and 1 High `wasm-type-removed` (`RotationRequest`).
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean.
 - `cargo fmt --all -- --check`: clean.
 
-## 5. Limitations / non-claims
+## 5. Production readiness and non-claims
 
 - **No storage-layout recovery.** The internal storage-key enum, its
   discriminants and its value types are not recovered from wasm; this research

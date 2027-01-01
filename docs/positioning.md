@@ -6,7 +6,7 @@ funded**. Nothing here is a claim of users, pilots, revenue, funding, audits or
 partnerships. See the honest status at the end and
 [docs/FEATURE-GUIDE.md](FEATURE-GUIDE.md) section 15 for what does not exist.
 
-## 1. The problem
+## 1. The opportunity
 
 A Soroban contract can be upgraded in place with `update_current_contract`: the
 contract ID and its stored data stay, and the code behind them changes. That

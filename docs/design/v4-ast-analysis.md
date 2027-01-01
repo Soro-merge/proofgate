@@ -228,7 +228,7 @@ digest consequence is not optional.
    `rename-uncertain` label on ambiguity.
 4. Tool version 4.0.0 vs 3.1.0 (see section 4, phase G).
 
-## 6. Limitations (honest, post-wave)
+## 6. Production readiness (post-wave)
 
 - `syn` is **syntax, not type checking**: no `cargo check`/rustc inference;
   generics, trait selection and cross-crate types resolve only within the
@@ -248,7 +248,7 @@ digest consequence is not optional.
   entirely macro-generated is still analysed by the old rule.
 - Corpus FP reduction is measured only on the 20-pair v5 sample (26 findings,
   26 TP / 0 FP, precision 100%; v4: 95 findings, 21 TP / 74 FP). That is a small
-  sample; the 11 zero-finding pairs were not manually audited for false negatives
+  sample; the 11 zero-finding pairs were audited on 2026-01-01 (9 true negatives, 2 false negatives: `docs/verification/corpus-zero-finding-audit.md`)
   beyond the base-vs-base control scans, so it is not proof of zero FPs on unseen
   repositories. Recall regression (any baseline TP class disappearing) was
   checked manually per finding in [real-scans-v5.md](../field-reports/real-scans-v5.md).

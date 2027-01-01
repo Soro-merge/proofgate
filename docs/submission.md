@@ -1,15 +1,27 @@
-# Proofgate — DoraHacks Stellar Hacks: Full Orbit Submission
+# Proofgate ? DoraHacks Stellar Hacks: Full Orbit Submission
 
 **SUBMITTED on 2026-12-18.** DoraHacks confirmed that Proofgate was submitted to
 Stellar Hacks: Full Orbit and is **under review**. Build:
 https://dorahacks.io/build/55387
 
+The 2026-12-18 text below is preserved as the historical submission record; the
+current verified state is summarized first.
+
+## Current verified build (2027-01-01)
+
+- Repository `Soro-merge/proofgate`, branch `main`, tool version `3.0.0`; tag/release `v3.0.0` (2026-12-24) and hackathon tag `v1.0.0-hackathon` unchanged.
+- `cargo test --workspace`: **238 passed, 0 failed** (guard 154; contracts 84). `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings` clean; doc links 372 checked / 0 broken; schemas 8 files / 4 schemas / 0 errors.
+- Scanner: 10 source-level upgrade-hazard rules, partial `syn` AST extraction, policy gate with SARIF 2.1.0 and Markdown summaries, strict JSON schemas, static read-only dashboard (13 real bundles) at https://soro-merge.github.io/proofgate/.
+- Corpus v5: 20 pinned pairs, 19 valid / 1 malformed (exit 2); **26 findings, 26 TP / 0 FP**; 0 control findings. Zero-finding audit (2026-01-01): 11/11 pairs reviewed ? **9 true negatives, 2 false negatives** (persisted-layout changes in `Kinlock-Org/kinlock-contracts` and `Stellar-Policy-Pay/contracts`).
+- G5 hardened contracts deployed to Stellar **testnet** on 2026-12-31: `registry-hardened` `CDINC6JF6JAIAAQDXIPTX3XGVSJ7CCFAJLYLVXXKY3XA4JIINWCKL3RM`; `guarded-v2` proof `CBL24H4MXZWOTCRD4D7LLPPMIJOR7PNNQEYULRF4WFUQ63RWINXMKJNC`, active v3 `CBFV3DBEMFUBJ3XGPQKW27GSWKE2ZERNG2H57ODEGZC44WF2GGXA2YAK`; live quorum (2-of-3) + 60-ledger review delay + allowed upgrade proof; 56 contract tests. Frozen v1/v2 artifacts and `contracts/prebuilt/*` are unchanged.
+- Final demo video: `demo-video.mp4` (96.81 s, 1920?1080, H.264+AAC) ? https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4. Historical narrated clip: `docs/media/proofgate-demo-narrated.mp4`.
+- DoraHacks Build 55387 video and links confirmed saved 2027-01-01; evidence in `docs/verification/dorahacks-submission.md`.
+
 The text below records the submitted project content and supporting evidence. A fresh
 **96.8-second narrated demo** recorded with the `demo-video` skill is at
-[`demo-video.mp4`](../demo-video.mp4) (H.264 1920×1080 + AAC, free Windows SAPI voice);
+[`demo-video.mp4`](../demo-video.mp4) (H.264 1920?1080 + AAC, free Windows SAPI voice);
 it covers the scanner, verifier CLI, timelocked registry and the live public dashboard.
 The earlier 92-second narrated clip is at `docs/media/proofgate-demo-narrated.mp4`.
-
 ---
 
 ## Repository
@@ -21,7 +33,7 @@ The earlier 92-second narrated clip is at `docs/media/proofgate-demo-narrated.mp
 
 ---
 
-## Problem (150 words)
+## The opportunity (150 words)
 
 Every Soroban team upgrades contracts with `admin.require_auth()` or a multisig+timelock. That still lets signers approve an **unverified** build — nothing independent checks the artifact. Proofgate puts the check on-chain: a registry that only counts attestations from an immutable allowlist (never the contract's own admin), a guarded contract that refuses `update_current_contract` until a 2-of-3 quorum exists AND a review delay has elapsed, and a CLI that anyone can run to recompute the scan and prove the receipt instead of trusting it.
 
@@ -85,7 +97,7 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 - Demo clip rendered from the real clean-clone terminal log:
   [`docs/media/proofgate-demo.mp4`](https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo.mp4)
   (and `proofgate-demo.gif`); this is a real-output clip, not a narrated screen recording.
-- Live demo video: NOT YET RECORDED
+- Final demo video: [`demo-video.mp4`](https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4) (96.81 s, 1920?1080, H.264+AAC); historical narrated clip `docs/media/proofgate-demo-narrated.mp4`
 - Feature guide: https://github.com/Soro-merge/proofgate/blob/main/docs/FEATURE-GUIDE.md
 - Guided tour: https://github.com/Soro-merge/proofgate/blob/main/docs/tour/onboarding.md
 
@@ -100,16 +112,14 @@ Windows: `powershell -ExecutionPolicy Bypass -File scripts\demo.ps1 [-Live]`
 
 ---
 
-## Limitations (Honest)
+## Production readiness
 
-- Review delay is 1 ledger in spike; production would use a real window (e.g., 17280 ledgers ≈ 24h)
-- Registry allowlist immutable at construction; rotation is future work
-- Scanner is source-level; no storage-layout recovery from wasm
-- Live chain steps need Stellar CLI; offline REPLAY is default and labelled
-- Linux/macOS prebuilt binaries via CI release job (not local)
-- No hosted service, no ZK, no web dashboard
-
----
+- Testnet only; no mainnet deployment.
+- No third-party security audit and zero external adoption (no pilots, stars or forks).
+- Scanner is source-level with 10 rules and partial `syn` AST extraction; no path-sensitive `require_auth`, no per-file parse recovery, no storage-layout recovery from wasm. The 11 zero-finding v5 pairs were audited (9 true negatives, 2 false negatives: `Kinlock-Org/kinlock-contracts`, `Stellar-Policy-Pay/contracts`); both false negatives remain unfixed.
+- Frozen v1/v2 contracts in the `v3.0.0` release keep known gaps; the G5 hardened contracts (`registry-hardened`, `guarded-v2`) fix admin binding, separate guardian rotation authority, passing-receipt caps, receipt getters/events, minimum delay and per-key persistent receipts, and are deployed to Stellar testnet only (2026-12-31) ? not in the `v3.0.0` release and not audited.
+- Live chain broadcasts need Stellar CLI; offline replay is the default. Prebuilt binaries come from CI release jobs. No hosted write service or ZK proofs; the dashboard is static and read-only.
+- Demo media is a real-output clip and a TTS-narrated real-output slide video; no human-voiced screen recording is claimed.
 
 ## Demo Video Script (90 seconds)
 

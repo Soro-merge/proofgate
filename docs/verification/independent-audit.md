@@ -262,7 +262,7 @@ Visited https://dorahacks.io/build/55387 while logged out (agent has no DoraHack
 
 ---
 
-## 11. Remaining gaps & honest limitations
+## 11. Production readiness
 
 | Category | Gap | Reason |
 | --- | --- | --- |

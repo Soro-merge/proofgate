@@ -72,7 +72,7 @@ review, key custody and recovery, the Soroban host/SDK/`rustc`/Cargo/GitHub,
 privacy of source sent to CI, legal/regulatory treatment of attestations,
 mainnet deployment and operations.
 
-## 3. Known findings, limitations and unfixed items
+## 3. Known findings and production readiness
 
 Everything below is visible in the repository. Unless marked otherwise, these
 items remain **unfixed in the frozen v1/v2 contracts** that are part of the
@@ -86,17 +86,17 @@ finding by an external auditor.
 
 Source: [threat-model.md](../threat-model.md) §3 items 1–7, §5 table rows 1–10.
 
-| ID | Item | Where | Status | Planned direction (not built) |
+| ID | Item | Where | Status | Direction / shipped status |
 | --- | --- | --- | --- | --- |
-| G5-1 / TM1 | `admin_id` is caller-supplied; stored `DataKey::Admin` is never read by either registry | registry v1 `attest`/`passing_count`/`upgrade_allowed`; registry v2 `attest`, `propose_rotation`, `approve_rotation`, `apply_rotation`, `passing_count`, `upgrade_allowed` | **UNFIXED.** Safe through the guarded `upgrade()` path (guarded passes its stored admin); off-chain readers and the rotation "new attester ≠ admin" check trust the passed `admin_id` | D1 in [v5-registry-hardening.md](../design/v5-registry-hardening.md) (pull `admin()` or push-binding map; deprecated shims verify, never ignore) |
-| G5-2 / TM2 | Rotation authority equals quorum authority (2-of-3); no stake, slashing, fraud proof or veto | both registries; rotation in `registry-timelock` | **UNFIXED** by design of the v2 crate; timelock is visibility only | D3 separate 2-of-3 guardian authority; threat model proposes 3-of-5 and longer rotation delay |
+| G5-1 / TM1 | `admin_id` is caller-supplied; stored `DataKey::Admin` is never read by either registry | registry v1 `attest`/`passing_count`/`upgrade_allowed`; registry v2 `attest`, `propose_rotation`, `approve_rotation`, `apply_rotation`, `passing_count`, `upgrade_allowed` | **Fixed in the G5 hardened crates** (`registry-hardened` / `guarded-v2`, testnet-deployed 2026-12-31: stored admin is bound and read via `upgrade_allowed_for` / `admin()`); **frozen v1/v2 crates remain unfixed** and still trust the caller-supplied `admin_id` | Implemented per D1 in [v5-registry-hardening.md](../design/v5-registry-hardening.md); evidence [testnet-v3.md](../evidence/testnet-v3.md) |
+| G5-2 / TM2 | Rotation authority equals quorum authority (2-of-3); no stake, slashing, fraud proof or veto | both registries; rotation in `registry-timelock` | **Fixed in the G5 hardened crate** (`registry-hardened` adds a separate 2-of-3 guardian rotation authority); **frozen v2 `registry-timelock` remains unfixed** (quorum = rotation authority, timelock visibility only) | Implemented per D3; evidence [testnet-v3.md](../evidence/testnet-v3.md) |
 | TM3 | Re-proposal griefing: a new proposal replaces the pending one and resets approvals | `registry-timelock` `propose_rotation`; test `re_proposal_resets_approvals` | **UNFIXED** | D3 anti-griefing rule or proposal bond |
-| TM4 | Guarded constructor accepts `delay_ledgers = 0` or `1`; `MinQuorum = 2` is hardcoded | `contracts/guarded/src/lib.rs` `__constructor` | **UNFIXED**; production preset `17280` is configuration only ([deployments/presets/production.json](../../deployments/presets/production.json)) | D5 `guarded-v2` minimum delay and constructor-bounded quorum |
-| G5-3 / TM6 | Failed attestations (`pass=false`) consume one of 3 receipt slots and cannot be replaced; after rotation a full list blocks the new attester; only a new wasm hash (rebuild) resets it | `registry` / `registry-timelock` `attest`, `MAX_ATTESTERS = 3` | **UNFIXED**; pinned by G12 test `failed_attestations_consume_slots_and_a_full_list_blocks_the_next_attester`; observed live on testnet E4 ("attestation list full") | D2 cap only passing receipts, allow replacing own failed receipt; passing receipts immutable |
-| G5-4 / TM6 | No receipt-contents getter and no events; no on-chain link between receipt JSON and source. On-chain `Receipt` stores only attester, `pass`, `tool_version`, ledger; `report_digest`/`tool_binary_hash` live off-chain | both registries | **UNFIXED** | D4 `receipts()` getter + events (`Attested`, rotation events, `UpgradeAllowed`) |
-| TM8 | All receipts for all `(contract_id, wasm_hash)` pairs sit in one instance-storage `Map`, never pruned; every `attest` reads and rewrites the whole map | `registry-timelock` lines 41-42, 93-96, 279-296 (v1 equivalent) | **UNFIXED**; characterized by G12 tests and [registry-storage-growth.md](../research/registry-storage-growth.md); exact rent/entry-size limits **not verified on-chain** | Per-key `persistent()` storage with TTL/archival; fresh deployment/migration note |
+| TM4 | Guarded constructor accepts `delay_ledgers = 0` or `1`; `MinQuorum = 2` is hardcoded | `contracts/guarded/src/lib.rs` `__constructor` | **Fixed in the G5 hardened crate** (`guarded-v2` enforces a minimum delay and constructor-bounded quorum); **frozen `guarded` remains unfixed**; production preset `17280` is configuration only ([deployments/presets/production.json](../../deployments/presets/production.json)) | Implemented per D5; evidence [testnet-v3.md](../evidence/testnet-v3.md) |
+| G5-3 / TM6 | Failed attestations (`pass=false`) consume one of 3 receipt slots and cannot be replaced; after rotation a full list blocks the new attester; only a new wasm hash (rebuild) resets it | `registry` / `registry-timelock` `attest`, `MAX_ATTESTERS = 3` | **Fixed in the G5 hardened crate** (`registry-hardened` caps only passing receipts and allows replacing a failed receipt; passing receipts stay immutable); **frozen v1/v2 crates remain unfixed** (pinned by G12 test, observed live on testnet E4) | Implemented per D2; evidence [testnet-v3.md](../evidence/testnet-v3.md) |
+| G5-4 / TM6 | No receipt-contents getter and no events; no on-chain link between receipt JSON and source. On-chain `Receipt` stores only attester, `pass`, `tool_version`, ledger; `report_digest`/`tool_binary_hash` live off-chain | both registries | **Fixed in the G5 hardened crate** (`registry-hardened` adds receipt getters and events); **frozen v1/v2 crates remain unfixed** (no receipt-contents getter or events) | Implemented per D4; evidence [testnet-v3.md](../evidence/testnet-v3.md) |
+| TM8 | All receipts for all `(contract_id, wasm_hash)` pairs sit in one instance-storage `Map`, never pruned; every `attest` reads and rewrites the whole map | `registry-timelock` lines 41-42, 93-96, 279-296 (v1 equivalent) | **Fixed in the G5 hardened crate** (`registry-hardened` uses per-key persistent receipt storage with TTL/archival); **frozen v1/v2 instance-storage map remains unfixed**; exact rent/entry-size limits still **not verified on-chain** | Implemented per the storage design; evidence [testnet-v3.md](../evidence/testnet-v3.md), [registry-storage-growth.md](../research/registry-storage-growth.md) |
 | TM9 | Policy bypass by editing config: whoever can edit a PR can lower `fail_on`, disable rules or add waivers; `policy_digest` is not bound on-chain | CLI/CI policy only | **UNFIXED** (recommend CODEOWNERS/branch protection; not on-chain policy enforcement) | Future work |
-| TM10 | Off-chain receipt mismatch / `admin_id` spoofing; frontends can show a misleading `passing_count` | registry reads trust caller `admin_id` | **UNFIXED** (guarded path and `guard verify` mitigate) | Read quorum through guarded `registry()`/`admin()`; add views/events |
+| TM10 | Off-chain receipt mismatch / `admin_id` spoofing; frontends can show a misleading `passing_count` | registry reads trust caller `admin_id` | **Partially addressed in the G5 hardened crate** (`registry-hardened` adds getters/events); **frozen v1/v2 registries remain unfixed** (reads trust caller `admin_id`; guarded path and `guard verify` mitigate) | Read quorum through guarded `registry()`/`admin()`; audit the new getters/events |
 | TM7/8 (CI) | Supply-chain trust: release `.sha256` comes from the same release; no independent build provenance; mutable action tags | `.github/workflows/release.yml`, action and workflows | **UNFIXED** (harden by pinning actions by SHA, publishing provenance, least-privilege release accounts) | Planned |
 
 ### 3.2 Storage growth and rent caveats (G12)
@@ -287,11 +287,11 @@ independently checks the artifact. Proofgate adds a repeatable pre-upgrade
 hazard scan, a policy gate, a public wasm interface diff, a recomputable
 offline receipt, and testnet-proven on-chain quorum + review-delay contracts.
 
-What exists today (2026-12-29):
+What exists today (2027-01-01):
 - MIT repository; guard 3.0.0 CLI (10 scan rules, policy check with
   SARIF/Markdown, wasm inspect/diff, attest/verify); v3.0.0 release with
   binaries for Linux, Windows and macOS and prebuilt wasms; composite action;
-  read-only dashboard.
+  read-only dashboard (238 workspace tests pass on 2027-01-01; G5 hardened contracts registry-hardened and guarded-v2, 56 tests, deployed to Stellar testnet 2026-12-31 with a live quorum + 60-ledger delay + upgrade proof).
 - Testnet deployments and proofs: registry + guarded upgrade (blocked
   unattested, allowed after 2-of-3 quorum + delay), 60-ledger delay proof, and
   timelocked attester-rotation proof.

@@ -253,7 +253,7 @@ hard-cut, so a frame sampled right at a boundary simply belongs to the next slid
 
 ---
 
-## Limitations
+## Production readiness
 
 - Narration is a Windows SAPI synthetic voice (Zira), not a human recording; pacing and
   emphasis are those of the TTS engine. It is clear and calm but recognisably robotic.

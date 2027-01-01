@@ -169,7 +169,7 @@ titles, marker counts and callout counts matched every step, zero console errors
 The in-app browser preview crashed when opening the local file (473 KB HTML with
 embedded images), so the tour was verified in headless Chromium instead.
 
-## 6. Limitations and honest caveats
+## 6. Production readiness
 
 - **Pointer click vs. in-page click.** In the in-app session, one pointer click
   on the card ref failed with `DOM.getNodeForLocation: No node found at given

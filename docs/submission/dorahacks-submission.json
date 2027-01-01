@@ -1,8 +1,8 @@
 {
-  "verified_at": "2027-01-01T13:15:18.421Z",
+  "verified_at": "2027-01-01T16:42:49Z",
   "source_url": "https://dorahacks.io/api/v1/hub/buidls/55387?og_image=false",
   "source_http_status": 200,
-  "date_header": "Fri, 01 Jan 2027 13:15:18 GMT",
+  "date_header": "Fri, 01 Jan 2027 16:42:49 GMT",
   "build_id": 55387,
   "build_url": "https://dorahacks.io/build/55387",
   "name": "Proofgate",
@@ -34,19 +34,20 @@
   "is_private": false,
   "is_deleted": false,
   "is_archived": false,
-  "edit_time_unix": 1798809148,
-  "edit_time_utc": "2027-01-01T13:12:28Z",
-  "updated_at_raw": "2027-01-01T21:12:28",
-  "updated_at_utc": "2027-01-01T13:12:28Z",
+  "edit_time_unix": 1798821641,
+  "edit_time_utc": "2027-01-01T16:40:41Z",
+  "updated_at_raw": "2027-01-02T00:40:41",
+  "updated_at_utc": "2027-01-01T16:40:41Z",
   "save_request": {
     "method": "PATCH",
     "url": "https://dorahacks.io/api/v1/hub/buidls/v2/55387",
     "status": 200,
-    "started_at": "2027-01-01T13:12:28.182Z",
-    "response_date": "Fri, 01 Jan 2027 13:12:28 GMT",
-    "request_id": "req_de19b5e7e2164d078ecfecbc010976d1",
+    "started_at": "2027-01-01T16:39:47Z",
+    "response_date": "Fri, 01 Jan 2027 16:39:47 GMT",
+    "request_id": "req_d99ded19f18b41a999fdc825150b66ee",
     "request_link_count": 4,
-    "response_demo_video_url": "https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4"
+    "response_demo_video_url": "https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4",
+    "note": "First description save; heading-dedup fix saved via the same edit modal at 16:40:41Z (edit_time 1798821641) and confirmed by public GET at 16:42:49Z."
   },
   "browser_ui": {
     "signed_in_owner": "eleven-smg",
@@ -54,5 +55,45 @@
     "screenshot_path": "docs/submission-dorahacks.png",
     "screenshot_taken_at": "2027-01-01T13:14:40Z"
   },
-  "notes": "Observed from the same-origin browser fetch after the DoraHacks edit modal saved successfully. The PATCH response and subsequent public GET both returned demo_video_url plus the four link entries."
+  "notes": "Observed from the same-origin browser fetch after the DoraHacks edit saved. Description refreshed 2027-01-01T16:40:41Z with current verified build facts; PATCH responses and public GET agree on demo_video_url, links and review_status.",
+  "description": {
+    "updated": true,
+    "edit_time_utc": "2027-01-01T16:40:41Z",
+    "length_chars": 3751,
+    "first_line": "# Proofgate ? Soroban upgrades that cannot ship without proof",
+    "headings": [
+      "What this addresses",
+      "Production readiness"
+    ],
+    "contains_current_facts": [
+      "238 passed, 0 failed",
+      "26 true positives / 0 false positives",
+      "9 true negatives, 2 false negatives",
+      "registry-hardened",
+      "56 contract tests"
+    ],
+    "removed_stale_claims": [
+      "169 executed",
+      "11 zero-finding pairs were not manually audited",
+      "Honest limitations"
+    ]
+  },
+  "earlier_video_links_save": {
+    "method": "PATCH",
+    "url": "https://dorahacks.io/api/v1/hub/buidls/v2/55387",
+    "status": 200,
+    "started_at": "2027-01-01T13:12:28.182Z",
+    "request_id": "req_de19b5e7e2164d078ecfecbc010976d1"
+  },
+  "url_checks": {
+    "demo_video_url": {
+      "status": 200,
+      "content_type": "application/octet-stream"
+    },
+    "demo_url": {
+      "status": 200,
+      "note": "GitHub Pages HTML responds 200; manifest.json source_commit tracked separately"
+    },
+    "repo_url": "https://github.com/Soro-merge/proofgate"
+  }
 }

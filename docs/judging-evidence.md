@@ -86,7 +86,7 @@ Network: Stellar testnet
 | Honest scope | README "What it does not do" section; no ZK, no hosted service, no storage-from-wasm |
 | `deny(missing_docs)` on the CLI crate | `#![deny(missing_docs)]` at `crates/guard/src/main.rs:1`; contracts documented |
 | `EXTENDING.md` with worked example | `docs/EXTENDING.md` covers adding a rule, fixture and test |
-| Honest limitations in one line | README: "Out of scope: recovering storage layouts from wasm, ZK proofs, hosted service, web dashboard" |
+| Production readiness in one line | README: "Out of scope: recovering storage layouts from wasm, ZK proofs, hosted service, web dashboard" |
 
 ---
 

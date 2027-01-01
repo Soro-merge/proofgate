@@ -32,7 +32,7 @@ Anything not verified is listed under [Honest gaps](#honest-gaps).
 | `cargo test --workspace` | **238 passed, 0 failed** (guard 154 = 81 unit + 19 CLI + 54 parser_props; contracts 84 = registry 3, registry-timelock 23, guarded 2, guarded-v2 11, registry-hardened 45, candidate 0; candidate lib suite reports 0 tests) | fresh full workspace run log (`cargo test --workspace`, exit code 0 for test binaries) |
 | `cargo fmt --all -- --check` | clean (exit 0) | fresh run 2027-01-01 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean (exit 0) | fresh run 2027-01-01 (`Finished dev profile`) |
-| Doc-link check | 372 links checked / 0 broken across 45 files (re-run after this update) | `python scripts/check-doc-links.py` |
+| Doc-link check | 378 links checked / 0 broken across 45 files (re-run after this update) | `python scripts/check-doc-links.py` |
 | JSON Schema validation | 8 files / 4 schemas / 0 errors | `python scripts/validate-schemas.py` |
 
 ## Testnet v3 deployment (live, 2026-12-31)
@@ -113,7 +113,7 @@ Verified against the DoraHacks public API
 | `social_urls` | `https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo-narrated.mp4` |
 | `review_status` | `1` (public, not private/deleted/archived; under review) |
 | `last_editor` | `eleven-smg` |
-| `edit_time` | `2027-01-01T13:12:28Z` (Unix `1798809148`) |
+| `edit_time` | `2027-01-01T16:40:41Z` (Unix `1798821641`) ? description refreshed after 16:39:47Z first save |
 
 - **Save request**: `PATCH https://dorahacks.io/api/v1/hub/buidls/v2/55387`,
   started `2027-01-01T13:12:28.182Z`, HTTP `200`, request ID
@@ -125,9 +125,17 @@ Verified against the DoraHacks public API
 - **Evidence files**: `docs/verification/dorahacks-submission.md`,
   `docs/submission/dorahacks-submission.json`, `docs/submission-dorahacks.png`
   (live page screenshot taken 2027-01-01T13:14:40Z).
-- **Not changed**: the Build description was left as-is (it still holds the
-  2026-12-29 v3 update snapshot); no new release, tag, deployment or testnet
-  artifact was created for this submission update.
+- **Description refreshed (2027-01-01 16:40:41Z)**: the Build description now
+  reflects the current verified build (guard 3.0.0, 238 workspace tests, 10-rule
+  scanner, corpus v5 26 TP / 0 FP, zero-finding audit 9 TN / 2 FN, G5 testnet v3
+  contracts and 56 contract tests). It uses "What this addresses" and
+  "Production readiness" headings; the stale 2026-12-29 snapshot (169 tests,
+  "11 zero-finding pairs not audited", "Honest limitations") was removed.
+  First description save PATCH request ID `req_d99ded19f18b41a999fdc825150b66ee`
+  (HTTP 200, 16:39:47Z); heading-dedup fix saved at 16:40:41Z; public API
+  verified at 16:42:49Z.
+- No new release, tag, deployment or testnet artifact was created for this
+  submission update.
 
 ## Honest gaps
 
@@ -154,6 +162,6 @@ Verified against the DoraHacks public API
 - Repository: all intended changes committed and pushed to `origin/main`.
 - Verification: 238 workspace tests passed, fmt/clippy clean, doc links 0
   broken, schemas 0 errors (all re-run 2027-01-01).
-- Submission: DoraHacks Build 55387 video + links confirmed saved via API and
-  live page (screenshot committed).
+- Submission: DoraHacks Build 55387 video, links and refreshed description
+  confirmed saved via API and live page (screenshot committed).
 - Trackers: `STATE.json`, `QUEUE.json`, `PROGRESS.md` at repository root.
