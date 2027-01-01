@@ -95,9 +95,10 @@ entry point removal/visibility/signature/type change, enum variant drift).
 Between the two release tags, `Lock.payee_id` changed from `BytesN<32>` to `Option<BytesN<32>>`
 (`contracts/kinlock/src/types.rs:101` in both trees). `BytesN<32>` and `Option<BytesN<32>>` have
 different ScVal/XDR representations (bytes vs. option/vec encoding), so a `Lock` value stored
-under v0.1.0 cannot decode as the v0.2.0 struct: `storage::read_lock` returns `None` and every
-path that touches an existing lock (`release`, `refund`, `bump_lock`, …) fails with
-`LockNotFound` (`contracts/kinlock/src/vault.rs:186-201,204-221,304-314` region). For any
+under v0.1.0 cannot decode as the v0.2.0 struct: `storage::read_lock`
+(`contracts/kinlock/src/storage.rs:149-150`, a plain `persistent().get(&DataKey::Lock(id))`)
+returns `None`, and every path that touches an existing lock fails with `LockNotFound` —
+`release` (`contracts/kinlock/src/vault.rs:211`), `refund` (`:298`), `bump_lock` (`:353`). For any
 deployment that created locks under v0.1.0, **existing locks become unreleasable and
 unrefundable after the upgrade** — funds are stranded. The repo's own convention
 (`contracts/kinlock/src/constants.rs:38-40`: "An upgrade that changes the stored layout must bump
