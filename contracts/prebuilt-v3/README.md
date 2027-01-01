@@ -7,8 +7,8 @@ They are stored separately from the frozen v1/v2 artifacts in
 
 | Artifact | Size | SHA-256 |
 | --- | --- | --- |
-| `registry-hardened.wasm` | 13,939 bytes | `bbe821948b2fadba3184caf4e3ca73d90b1fb7af83f0ce70f8b415c87c9847f4` |
-| `guarded-v2.wasm` | 2,768 bytes | `76f5a6816ceeefcad2a6307db3f112f2ff5be2f04a0def88af15150042521a98` |
+| `registry-hardened.wasm` | 15,153 bytes | `dcf9d98cb2515b9debbc9e3e2183130257683d13f872416367b25c7b83dcc7c2` |
+| `guarded-v2.wasm` | 2,879 bytes | `1e97cd38c06f9dc4b76e4592ad692d8dc4022516a1735c3b6947efaa1271a33d` |
 
 ## How these were built
 
@@ -16,13 +16,13 @@ They are stored separately from the frozen v1/v2 artifacts in
 - Toolchain: `rustc 1.100.1`, `soroban-sdk 29.0.1`, target `wasm32v1-none`
 - Builder: `stellar 30.1.0` (`stellar contract build` in each contract directory),
   release profile, Soroban SDK optimize step enabled by the CLI
-- Date: 2026-12-29
+- Date: 2026-12-31
 
-`registry-hardened` exposes its constructor plus 19 public functions:
+`registry-hardened` exposes its constructor plus 20 public functions:
 `version`, `admin`, `attesters`, `guardians`, `rotation_delay`,
 `pending_rotation`, `receipts`, `receipts_page`, `receipt_count`, `attest`,
 `attest_bound`, `passing_count`, `passing_count_bound`, `upgrade_allowed`,
-`upgrade_allowed_bound`, `retract_failed`, `propose_rotation`,
+`upgrade_allowed_bound`, `upgrade_allowed_for`, `retract_failed`, `propose_rotation`,
 `approve_rotation`, `apply_rotation`. `guarded-v2` exposes `__constructor`,
 `version`, `admin`, `registry`, `delay_ledgers`, `min_quorum` and `upgrade`.
 
@@ -30,16 +30,17 @@ The no-admin entrypoints are `attest_bound`, `passing_count_bound` and
 `upgrade_allowed_bound`. The original names `attest`, `passing_count` and
 `upgrade_allowed` stay as compatibility shims with their original arity: they
 read the target contract's own `admin()` and abort if the supplied `admin_id`
-does not match. `guarded-v2` calls `upgrade_allowed_bound`, so no caller-supplied
-admin is trusted on the guarded path.
+does not match. `guarded-v2` calls `upgrade_allowed_for(contract_id, wasm_hash,
+admin_id, min_quorum)` passing its own stored admin, avoiding the Soroban
+contract re-entry error that occurred with `upgrade_allowed_bound`.
 
 ## Status
 
-- Unit-tested in the workspace (`registry-hardened`: 42 tests; `guarded-v2`:
+- Unit-tested in the workspace (`registry-hardened`: 43 tests; `guarded-v2`:
   11 tests, using a local `MockRegistry`). Workspace total at the merge commit:
-  222 executed tests, 0 failed.
-- **Not deployed to testnet or mainnet.** The shipped testnet registry/guarded
-  deployment in [`deployments/testnet.json`](../../deployments/testnet.json) is
-  unchanged and still points at the frozen v1/v2 wasms.
-- The frozen `contracts/prebuilt/*` files were not modified.
+  236 executed tests, 0 failed.
+- **Deployed to Stellar testnet** at the addresses recorded in
+  [`deployments/testnet-v3.json`](../../deployments/testnet-v3.json).
+- The frozen `contracts/prebuilt/*` files (v1/v2) were not modified and
+  remain in their original locations.
 
