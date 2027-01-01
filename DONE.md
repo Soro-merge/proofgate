@@ -40,17 +40,18 @@ Anything not verified is listed under [Honest gaps](#honest-gaps).
 | v5 corpus evidence (frozen) | 26 findings, **26 TP / 0 FP**, 0 control findings, 19/20 valid pairs, 1 exit-2 (malformed `bid.rs`) | `docs/field-reports/real-scans-v5.md` / `-results.json` |
 | v3 corpus evidence (frozen historical) | 242 findings, 21 TP / 221 FP (kept as the honest before-fix record) | `docs/field-reports/real-scans-v3.md` |
 
-### G5 artifacts (additive, not deployed)
+### G5 artifacts (deployed to testnet, 2026-12-31)
 
 | Artifact | Size | SHA-256 |
 | --- | --- | --- |
-| `contracts/prebuilt-v3/registry-hardened.wasm` | 13,939 bytes | `bbe821948b2fadba3184caf4e3ca73d90b1fb7af83f0ce70f8b415c87c9847f4` |
-| `contracts/prebuilt-v3/guarded-v2.wasm` | 2,768 bytes | `76f5a6816ceeefcad2a6307db3f112f2ff5be2f04a0def88af15150042521a98` |
+| `contracts/prebuilt-v3/registry-hardened.wasm` | 15,153 bytes | `dcf9d98cb2515b9debbc9e3e2183130257683d13f872416367b25c7b83dcc7c2` |
+| `contracts/prebuilt-v3/guarded-v2.wasm` | 2,879 bytes | `1e97cd38c06f9dc4b76e4592ad692d8dc4022516a1735c3b6947efaa1271a33d` |
 
 Built with `stellar 30.1.0` / `rustc 1.100.1` / `soroban-sdk 29.0.1` for
-`wasm32v1-none`. Frozen `contracts/prebuilt/*` was not modified.
+`wasm32v1-none`. The v1/v2 prebuilt artifacts in `contracts/prebuilt/` remain
+unchanged; v3 wasms were not deployed to mainnet.
 
-### Testnet evidence (frozen, unchanged)
+### Testnet v3 evidence (live deployment, 2026-12-31)
 
 | Contract | ID |
 | --- | --- |
@@ -126,8 +127,7 @@ Self-attestation and non-allowlisted attester: rejected.
    recovery and path-sensitive `require_auth` are still **not implemented**; the scanner
    remains the heuristic 10-rule v3 scanner (26/26 TP on v5 corpus).
 4. **11 zero-finding corpus pairs** were not manually audited for false negatives.
-5. **G5 contracts not deployed** — hardened registry and guarded-v2 are unit-tested and
-   compiled only; no testnet/mainnet deployment, tx hashes, or updated deployment record.
+5. **G5 contracts deployed to testnet** — hardened registry and guarded-v2 were deployed to Stellar testnet on 2026-12-31 with real transaction hashes recorded in `deployments/testnet-v3.json` and `docs/evidence/testnet-v3.md`.
 6. **No third-party security audit and no external traction** (pilots/users/stars/forks
    are zero or unverified). G6/G12 docs are readiness packs, not adoption or audit proof.
 7. **Codepact OSS-maintainer track is out of Proofgate hackathon scope.** Its open items
