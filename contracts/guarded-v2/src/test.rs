@@ -24,6 +24,7 @@ enum RegKey {
     Allowed,
     QuorumLedger,
     LastContract,
+    LastAdmin,
     LastHash,
     LastMinQuorum,
     Calls,
@@ -45,16 +46,18 @@ impl MockRegistry {
         s.set(&RegKey::QuorumLedger, &quorum_ledger);
     }
 
-    pub fn upgrade_allowed_bound(
+    pub fn upgrade_allowed_for(
         env: Env,
         contract_id: Address,
         wasm_hash: BytesN<32>,
+        admin_id: Address,
         min_quorum: u32,
     ) -> (bool, u32) {
         let s = env.storage().instance();
         let calls: u32 = s.get(&RegKey::Calls).unwrap_or(0);
         s.set(&RegKey::Calls, &(calls + 1));
         s.set(&RegKey::LastContract, &contract_id);
+        s.set(&RegKey::LastAdmin, &admin_id);
         s.set(&RegKey::LastHash, &wasm_hash);
         s.set(&RegKey::LastMinQuorum, &min_quorum);
         let allowed: bool = s.get(&RegKey::Allowed).unwrap_or(false);
@@ -62,10 +65,11 @@ impl MockRegistry {
         (allowed, quorum_ledger)
     }
 
-    pub fn last_call(env: Env) -> (Address, BytesN<32>, u32, u32) {
+    pub fn last_call(env: Env) -> (Address, Address, BytesN<32>, u32, u32) {
         let s = env.storage().instance();
         (
             s.get(&RegKey::LastContract).unwrap(),
+            s.get(&RegKey::LastAdmin).unwrap(),
             s.get(&RegKey::LastHash).unwrap(),
             s.get(&RegKey::LastMinQuorum).unwrap(),
             s.get(&RegKey::Calls).unwrap_or(0),
@@ -192,8 +196,9 @@ fn end_to_end_allowed_at_exact_delay_boundary_upgrades_and_passes_bound_args() {
     g.registry.set_result(&true, &20u32);
     g.env.ledger().with_mut(|l| l.sequence_number = 25);
     g.guarded.upgrade(&g.new_hash);
-    let (contract_id, wasm_hash, min_quorum, calls) = g.registry.last_call();
+    let (contract_id, admin_id, wasm_hash, min_quorum, calls) = g.registry.last_call();
     assert_eq!(contract_id, g.guarded_id);
+    assert_eq!(admin_id, g.guarded.admin());
     assert_eq!(wasm_hash, g.new_hash);
     assert_eq!(min_quorum, 2);
     assert_eq!(calls, 1);
@@ -212,8 +217,9 @@ fn upgrade_passes_configured_min_quorum_three() {
     let new_hash = upload_candidate(&env);
     env.ledger().with_mut(|l| l.sequence_number = 1);
     client.upgrade(&new_hash);
-    let (contract_id, wasm_hash, min_quorum, calls) = registry.last_call();
+    let (contract_id, admin_id, wasm_hash, min_quorum, calls) = registry.last_call();
     assert_eq!(contract_id, id);
+    assert_eq!(admin_id, admin);
     assert_eq!(wasm_hash, new_hash);
     assert_eq!(min_quorum, 3);
     assert_eq!(calls, 1);

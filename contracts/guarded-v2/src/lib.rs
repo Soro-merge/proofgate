@@ -9,11 +9,12 @@
 //!
 //! - the constructor validates `delay_ledgers >= 1`;
 //! - `min_quorum` is a constructor argument bounded `1..=3`;
-//! - `upgrade()` calls the hardened registry's no-`admin_id`
-//!   `upgrade_allowed_bound(contract_id, wasm_hash, min_quorum)` entrypoint.
+//! - `upgrade()` calls the hardened registry's `upgrade_allowed_for` entrypoint
+//!   with the guarded contract's own stored admin, avoiding the Soroban
+//!   contract-re-entry error that occurred with `upgrade_allowed_bound`.
 //!
-//! The registry pulls this contract's admin through its `admin()` getter
-//! (D1 option A), so no caller-supplied admin is passed anywhere.
+//! The registry stores the admin separately, so the guarded contract passes its
+//! stored admin to avoid re-entry during cross-contract calls.
 
 use soroban_sdk::{
     contract, contractimpl, contracttype, Address, BytesN, Env, IntoVal, Symbol, Val, Vec,
@@ -82,8 +83,7 @@ impl GuardedV2 {
     }
 
     /// The only way to change this contract's code. Fails unless the hardened
-    /// registry reports a passing quorum for `new_wasm_hash` (bound admin
-    /// pulled from this contract's `admin()` getter) and the review delay has
+    /// registry reports a passing quorum for `new_wasm_hash` and the review delay has
     /// elapsed since the quorum ledger.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
         let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
@@ -102,12 +102,13 @@ impl GuardedV2 {
             [
                 env.current_contract_address().into_val(&env),
                 new_wasm_hash.clone().into_val(&env),
+                admin.clone().into_val(&env),
                 min_quorum.into_val(&env),
             ],
         );
         let (allowed, quorum_ledger) = env.invoke_contract::<(bool, u32)>(
             &registry,
-            &Symbol::new(&env, "upgrade_allowed_bound"),
+            &Symbol::new(&env, "upgrade_allowed_for"),
             args,
         );
         assert!(
