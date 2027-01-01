@@ -1080,3 +1080,24 @@ fn wasm_diff_reports_pass_and_breaking_change() {
         run.stdout
     );
 }
+
+#[test]
+fn malformed_source_file_produces_controlled_error_not_panic() {
+    // Parse recovery: malformed files should not panic the whole scanner.
+    // The scanner should produce a controlled error (exit 2) with stderr output.
+    let malformed = repo_path(&["fixtures", "malformed"]);
+    let run = run_guard(&["scan", s(&malformed)]);
+
+    // The scanner should exit 2 (controlled error) rather than panic or crash
+    assert_eq!(
+        run.code, Some(2),
+        "expected exit 2 for malformed source, got {:?}\nstdout: {}\nstderr: {}",
+        run.code, run.stdout, run.stderr
+    );
+    // Should have a parse error message in stderr
+    assert!(
+        run.stderr.contains("parsing") || run.stderr.contains("malformed"),
+        "expected parse error message in stderr: {}",
+        run.stderr
+    );
+}
