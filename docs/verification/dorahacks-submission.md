@@ -55,6 +55,19 @@ dedicated video URL: the PATCH response and the public GET both return it in
 - **Earlier video/links save**: `2027-01-01T13:12:28Z`, request ID
   `req_de19b5e7e2164d078ecfecbc010976d1` (HTTP 200); still present.
 
+### URL and live-site checks (2027-01-01 16:47-16:50 UTC)
+
+- `HEAD https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4`
+  -> HTTP `200`, `Content-Type: application/octet-stream`.
+- `GET https://soro-merge.github.io/proofgate/` -> HTTP `200`, `text/html`, 2,010 bytes.
+- `HEAD https://github.com/Soro-merge/proofgate` -> HTTP `200`.
+- Live site refreshed from current HEAD: GitHub Actions workflow `pages.yml` run
+  `53168493321` completed `success` at `2027-01-01T16:49:53Z` on commit
+  `9ed4b8b95d38ea58e37dcd618d663f73aba50bb0`; the site's
+  `data/manifest.json` returned HTTP `200` with `source_commit` equal to that
+  commit, `tool_version: 3.0.0`, 13 bundles and schema
+  `proofgate-dashboard/3`.
+
 ### Evidence files
 
 - `docs/submission/dorahacks-submission.json` ? exact API-observed fields,

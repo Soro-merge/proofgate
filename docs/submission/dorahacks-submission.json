@@ -55,7 +55,7 @@
     "screenshot_path": "docs/submission-dorahacks.png",
     "screenshot_taken_at": "2027-01-01T13:14:40Z"
   },
-  "notes": "Observed from the same-origin browser fetch after the DoraHacks edit saved. Description refreshed 2027-01-01T16:40:41Z with current verified build facts; PATCH responses and public GET agree on demo_video_url, links and review_status.",
+  "notes": "Observed from same-origin browser fetches and direct HTTP checks. Description refreshed 2027-01-01T16:40:41Z; video, links, track 4848 and live site rebuilt/verified 2027-01-01T16:45-16:50Z.",
   "description": {
     "updated": true,
     "edit_time_utc": "2027-01-01T16:40:41Z",
@@ -89,14 +89,24 @@
     "demo_video_url": {
       "status": 200,
       "content_type": "application/octet-stream",
-      "method": "HEAD"
+      "method": "HEAD",
+      "url": "https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4"
     },
     "demo_url": {
       "status": 200,
       "note": "Live GitHub Pages HTML returns HTTP 200; manifest.json served from the same site",
-      "method": "GET"
+      "method": "GET",
+      "content_type": "text/html",
+      "bytes": 2010,
+      "url": "https://soro-merge.github.io/proofgate/"
     },
-    "repo_url": "https://github.com/Soro-merge/proofgate"
+    "repo_url": {
+      "status": 200,
+      "content_type": "text/html",
+      "method": "HEAD",
+      "url": "https://github.com/Soro-merge/proofgate"
+    },
+    "checked_at": "2027-01-01T16:47:00Z"
   },
   "hackathon": {
     "id": 2507,
@@ -128,5 +138,20 @@
         "name": "Default Track"
       }
     ]
+  },
+  "live_site": {
+    "verified_at": "2027-01-01T16:50:00Z",
+    "manifest_url": "https://soro-merge.github.io/proofgate/data/manifest.json",
+    "manifest_http_status": 200,
+    "manifest_source_commit": "9ed4b8b95d38ea58e37dcd618d663f73aba50bb0",
+    "manifest_tool_version": "3.0.0",
+    "manifest_schema": "proofgate-dashboard/3",
+    "manifest_bundles": 13,
+    "rebuild_workflow": "Proofgate Dashboard (.github/workflows/pages.yml)",
+    "rebuild_run_id": 53168493321,
+    "rebuild_run_url": "https://github.com/Soro-merge/proofgate/actions/runs/53168493321",
+    "rebuild_head_sha": "9ed4b8b95d38ea58e37dcd618d663f73aba50bb0",
+    "rebuild_conclusion": "success",
+    "rebuild_completed_at": "2027-01-01T16:49:53Z"
   }
 }

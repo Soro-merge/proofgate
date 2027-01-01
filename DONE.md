@@ -34,6 +34,7 @@ Anything not verified is listed under [Production readiness](#production-readine
 | `cargo clippy --workspace --all-targets -- -D warnings` | clean (exit 0) | fresh run 2027-01-01 (`Finished dev profile`) |
 | Doc-link check | 378 links checked / 0 broken across 45 files (re-run after this update) | `python scripts/check-doc-links.py` |
 | JSON Schema validation | 8 files / 4 schemas / 0 errors | `python scripts/validate-schemas.py` |
+| Live site rebuild | GitHub Actions Pages run `53168493321` success `2027-01-01T16:49:53Z` on `9ed4b8b`; `manifest.json` served `source_commit=9ed4b8b95d38ea58e37dcd618d663f73aba50bb0`, `tool_version=3.0.0`, 13 bundles | `gh run view 53168493321`, live manifest HTTP 200 |
 
 ## Testnet v3 deployment (live, 2026-12-31)
 
@@ -139,6 +140,10 @@ Verified against the DoraHacks public API
   First description save PATCH request ID `req_d99ded19f18b41a999fdc825150b66ee`
   (HTTP 200, 16:39:47Z); heading-dedup fix saved at 16:40:41Z; public API
   verified at 16:42:49Z.
+- **URL checks 2027-01-01**: `demo_video_url` raw `demo-video.mp4` HEAD HTTP 200
+  (`application/octet-stream`); live `demo_url` GET HTTP 200 (text/html, 2,010
+  bytes); repo HEAD HTTP 200. Public API and signed-in page still show
+  `review_status: 1` and `last_editor: eleven-smg`.
 - No new release, tag, deployment or testnet artifact was created for this
   submission update.
 

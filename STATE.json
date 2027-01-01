@@ -2,7 +2,7 @@
   "project": "Proofgate",
   "phase": "FINAL_SUBMISSION",
   "status": "COMPLETE",
-  "updated_at": "2027-01-01T16:43:00Z",
+  "updated_at": "2027-01-01T16:50:00Z",
   "deadline_utc": "2027-01-01T17:00:00Z",
   "branch": "main",
   "last_code_commit": "5f14c723be1c4800b4b819a08089a1d6b1b9d10a",
@@ -60,7 +60,10 @@
     "hackathon_id": 2507,
     "track_id": 4848,
     "track_name": "Default Track",
-    "submission_record_id": 61205
+    "submission_record_id": 61205,
+    "live_site_manifest_source_commit": "9ed4b8b95d38ea58e37dcd618d663f73aba50bb0",
+    "pages_rebuild_run": 53168493321,
+    "track_verified": true
   },
   "testnet_v3": {
     "network": "testnet",
