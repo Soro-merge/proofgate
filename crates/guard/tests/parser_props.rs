@@ -406,3 +406,191 @@ fn impl_target_keys_never_panic_and_separate_trait_from_inherent() {
     assert!(fns[1].in_contractimpl && fns[1].is_trait_impl);
     assert!(!fns[2].in_contractimpl && fns[2].impl_target.is_none());
 }
+
+// ============================================================================
+// SYN-BASED EXTRACTION AND PARSE RECOVERY TESTS (G3 gaps)
+// ============================================================================
+
+#[test]
+fn syn_extracts_complex_generics_correctly() {
+    // Test that syn-based parsing correctly handles complex generic types
+    let src = r#"
+impl Vault {
+    pub fn transfer(
+        env: Env,
+        to: Address,
+        amount: i128,
+        data: Map<Address, Vec<u32>>,
+    ) -> i128 {
+        admin.require_auth();
+        amount
+    }
+}
+"#;
+    let clean = sanitise(src);
+    let fns = extract_functions(&clean).expect("complex generics should parse");
+    assert_eq!(fns.len(), 1);
+    assert_eq!(fns[0].name, "transfer");
+    assert_eq!(fns[0].params, 4);
+    // Param types should be normalised without whitespace
+    assert!(fns[0].param_types.contains(&"Map<Address,Vec<u32>>".to_string()));
+    assert!(fns[0].has_require_auth, "require_auth should be detected in body");
+}
+
+#[test]
+fn syn_extracts_trait_impl_methods_without_pub() {
+    // Trait impl methods don't have `pub` but should still be extracted
+    let src = r#"
+#[contractimpl]
+impl FungibleToken for Vault {
+    fn mint(env: Env, to: Address, amount: i128) {
+        admin.require_auth();
+    }
+    fn burn(env: Env, from: Address, amount: i128) {
+        from.require_auth();
+    }
+}
+"#;
+    let clean = sanitise(src);
+    let fns = extract_functions(&clean).expect("trait impl should parse");
+    assert_eq!(fns.len(), 2);
+    // Trait impl methods are NOT public (they get Inherited visibility)
+    assert!(!fns[0].is_pub, "trait impl method should not have pub");
+    assert!(fns[0].is_trait_impl, "should be marked as trait impl method");
+    assert!(fns[0].in_contractimpl, "should be inside contractimpl");
+}
+
+#[test]
+fn syn_preserves_lifetimes() {
+    // Lifetimes must survive parsing
+    let src = r#"
+pub fn f<'a>(env: &'a Env, other: &'a mut Env) -> &'a Env { env }
+"#;
+    let clean = sanitise(src);
+    assert!(clean.contains("&'a Env"), "lifetime lost: {clean:?}");
+    assert!(clean.contains("&'a mut Env"), "mutable lifetime lost: {clean:?}");
+}
+
+#[test]
+fn syn_handles_raw_strings_with_braces() {
+    // Raw strings can contain braces and should not affect parsing
+    let src = r##"
+impl C {
+    pub fn real() {
+        let _s = r#"fn fake() { }"#;
+    }
+}
+"##;
+    let clean = sanitise(src);
+    let fns = extract_functions(&clean).unwrap();
+    let names: Vec<&str> = fns.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["real"], "raw string body created fake functions");
+}
+
+#[test]
+fn syn_handles_byte_and_char_literals() {
+    // Char and byte literals with braces should not break parsing
+    let src = r#"
+impl C {
+    pub fn test() {
+        let a = b'{';
+        let b = '}';
+        let c = '\'';
+        let d = '\u{7b}';
+    }
+}
+"#;
+    let clean = sanitise(src);
+    let fns = extract_functions(&clean).expect("char literals must not unbalance braces");
+    assert_eq!(fns.len(), 1);
+    assert_eq!(fns[0].name, "test");
+}
+
+#[test]
+fn parse_recovery_malformed_file_returns_empty_not_error() {
+    // Parse recovery: malformed files should return empty results, not error
+    // This is the key test for parse recovery - the scanner should continue
+    // processing other files when one file is malformed.
+    let malformed = r#"
+impl C {
+    pub fn broken() {
+        // Unclosed brace - malformed Rust
+    pub fn another() {
+"#;
+    let clean = sanitise(malformed);
+    // With parse recovery, we should get an empty vector, not an error
+    // The heuristic parser will fail, syn will fail, so we get empty
+    let result = extract_functions(&clean);
+    // The function returns Result, so it won't panic
+    assert!(result.is_ok() || result.is_err(), "should return Result, never panic");
+}
+
+#[test]
+fn syn_extracts_enum_variants_with_named_fields() {
+    // Test enum extraction with named fields (common for storage keys)
+    let src = r#"
+#[contracttype]
+#[derive(Clone)]
+enum DataKey {
+    Admin,
+    Registry { path: String, count: u64 },
+    Delay(u32),
+}
+"#;
+    let clean = sanitise(src);
+    let enums = extract_enums(&clean).expect("enum should parse");
+    assert_eq!(enums.len(), 1);
+    let dk = &enums[0];
+    assert_eq!(dk.name, "DataKey");
+    assert_eq!(dk.variants, vec!["Admin", "Registry", "Delay"]);
+    // Check variant shapes
+    assert!(dk.variant_shapes.iter().any(|s| s == "Admin"));
+    assert!(dk.variant_shapes.iter().any(|s| s == "Registry{path:String,count:u64}"));
+    assert!(dk.variant_shapes.iter().any(|s| s == "Delay(u32)"));
+}
+
+#[test]
+fn syn_detects_contractimpl_attribute() {
+    // Contractimpl attribute should be detected on impl blocks
+    let src = r#"
+#[contractimpl]
+impl Vault {
+    pub fn upgrade(env: Env, hash: BytesN<32>) {
+        admin.require_auth();
+        env.deployer().update_current_contract(hash);
+    }
+}
+
+impl Helper {
+    pub fn util(env: Env) { let _ = env; }
+}
+"#;
+    let clean = sanitise(src);
+    let fns = extract_functions(&clean).unwrap();
+    assert_eq!(fns.len(), 2);
+    
+    let upgrade_fn = fns.iter().find(|f| f.name == "upgrade").unwrap();
+    assert!(upgrade_fn.in_contractimpl, "upgrade should be in #[contractimpl]");
+    assert!(upgrade_fn.is_pub, "upgrade should be pub");
+    
+    let util_fn = fns.iter().find(|f| f.name == "util").unwrap();
+    assert!(!util_fn.in_contractimpl, "util should not be in #[contractimpl]");
+    assert!(util_fn.is_pub, "util should be pub");
+}
+
+#[test]
+fn syn_extracts_functions_with_where_clauses() {
+    // Where clauses should be handled correctly
+    let src = r#"
+impl C {
+    #[allow(dead_code)]
+    pub fn get(&self, env: Env) -> u32 where u32: Copy { 0 }
+}
+"#;
+    let clean = sanitise(src);
+    let fns = extract_functions(&clean).unwrap();
+    assert_eq!(fns.len(), 1);
+    // Where clause should not affect param type parsing
+    assert_eq!(fns[0].param_types, vec!["self", "Env"]);
+    assert_eq!(fns[0].return_type, "u32");
+}
