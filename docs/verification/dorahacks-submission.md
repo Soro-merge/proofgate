@@ -25,12 +25,23 @@ DoraHacks public API and the live build page.
 | `demo_video_url` | `https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4` (HTTP 200, `application/octet-stream`) |
 | `links` | GitHub repo, historical narrated demo, live site, raw `demo-video.mp4` |
 | `social_urls` | `https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo-narrated.mp4` |
+| `hackathon / track` | Stellar Hacks: Full Orbit (hackathon `2507`) / Default Track (track `4848`), submission record `61205`, status `4`, `submit_time` `1797618633` |
 | `description` | Refreshed 2027-01-01: 3,751 chars, multi-paragraph; headings "What this addresses" and "Production readiness"; current facts (238 workspace tests, 10-rule scanner, corpus v5 26 TP / 0 FP, zero-finding audit 9 TN / 2 FN, G5 testnet v3 contracts, 56 contract tests); no "169 tests", no "not audited", no "Honest limitations" heading |
 
 The edit modal's Video field is the fourth link row, filled with the raw GitHub
 URL of the video at the repository root. DoraHacks' backend recognized it as the
 dedicated video URL: the PATCH response and the public GET both return it in
 `demo_video_url`.
+
+### Track confirmation (2027-01-01T16:45:06Z)
+
+- `GET https://dorahacks.io/api/v1/hub/hackathons/2507` (HTTP 200) returned
+  `"title": "Stellar Hacks: Full Orbit"` and `"tracks": [{"id": 4848, "name": "Default Track"}]`.
+- `GET https://dorahacks.io/api/v1/hub/hackathons/2507/buidls?search=proofgate`
+  (HTTP 200) returned `count: 1`; the match has `buidl.id: 55387`, submission
+  record `id: 61205`, `status: 4`, `submit_time: 1797618633`, and
+  `tracks: [{"id": 4848, "name": "Default Track"}]`. This independently confirms
+  Build 55387 is entered in Stellar Hacks: Full Orbit track 4848.
 
 ### Save evidence
 

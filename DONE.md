@@ -7,7 +7,7 @@
 **Final demo video:** [`demo-video.mp4`](demo-video.mp4) (repository root)
 
 This file records only evidence that exists in the repository or in public runs.
-Anything not verified is listed under [Honest gaps](#honest-gaps).
+Anything not verified is listed under [Production readiness](#production-readiness).
 
 ## Current commit and shipped state
 
@@ -112,6 +112,7 @@ Verified against the DoraHacks public API
 | `links` | GitHub repo; historical narrated demo (`docs/media/proofgate-demo-narrated.mp4` blob); live site; raw `demo-video.mp4` |
 | `social_urls` | `https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo-narrated.mp4` |
 | `review_status` | `1` (public, not private/deleted/archived; under review) |
+| `hackathon / track` | Stellar Hacks: Full Orbit (hackathon 2507) / Default Track (track 4848); submission record 61205, status 4 |
 | `last_editor` | `eleven-smg` |
 | `edit_time` | `2027-01-01T16:40:41Z` (Unix `1798821641`) ? description refreshed after 16:39:47Z first save |
 
@@ -122,6 +123,10 @@ Verified against the DoraHacks public API
 - The raw URL is used because DoraHacks classifies `github.com` links as Git
   links (even when the path ends in `.mp4`); the `raw.githubusercontent.com`
   URL is classified as video and populates the dedicated `demo_video_url` field.
+- **Track verified 2027-01-01T16:45:06Z**: `/api/v1/hub/hackathons/2507` lists
+  `tracks: [{id: 4848, name: "Default Track"}]`; `/api/v1/hub/hackathons/2507/buidls?search=proofgate`
+  returns count `1` with `buidl.id 55387`, `tracks: [{id: 4848, name: "Default Track"}]`,
+  submission record `61205`, status `4`, `submit_time` `1797618633`.
 - **Evidence files**: `docs/verification/dorahacks-submission.md`,
   `docs/submission/dorahacks-submission.json`, `docs/submission-dorahacks.png`
   (live page screenshot taken 2027-01-01T13:14:40Z).
@@ -137,12 +142,12 @@ Verified against the DoraHacks public API
 - No new release, tag, deployment or testnet artifact was created for this
   submission update.
 
-## Honest gaps
+## Production readiness
 
-1. **DoraHacks Build description not refreshed** — the description still
-   contains the 2026-12-29 v3 snapshot (169-test count and "11 zero-finding
-   pairs not audited"). Only the video and link fields were updated on
-   2027-01-01. The page is under review (`review_status: 1`), no outcome yet.
+1. **DoraHacks page is under review** (`review_status: 1`) ? no outcome yet. The
+   video, links and description were refreshed and API-confirmed on 2027-01-01;
+   hackathon 2507 track 4848 (Default Track) and submission record 61205 confirmed
+   from the hackathon BUIDL API at 2027-01-01T16:45:06Z.
 2. **Scanner AST / parse recovery not shipped** — the scanner remains the
    heuristic 10-rule v3 scanner. Unwired path-sensitive auth code was removed
    in `87815ca` (no dead code left behind); `syn` AST extraction and enum

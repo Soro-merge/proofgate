@@ -88,12 +88,45 @@
   "url_checks": {
     "demo_video_url": {
       "status": 200,
-      "content_type": "application/octet-stream"
+      "content_type": "application/octet-stream",
+      "method": "HEAD"
     },
     "demo_url": {
       "status": 200,
-      "note": "GitHub Pages HTML responds 200; manifest.json source_commit tracked separately"
+      "note": "Live GitHub Pages HTML returns HTTP 200; manifest.json served from the same site",
+      "method": "GET"
     },
     "repo_url": "https://github.com/Soro-merge/proofgate"
+  },
+  "hackathon": {
+    "id": 2507,
+    "uname": "stellar-hacks-full-orbit",
+    "title": "Stellar Hacks: Full Orbit"
+  },
+  "track_id": 4848,
+  "track_name": "Default Track",
+  "track_verification": {
+    "verified_at": "2027-01-01T16:45:06Z",
+    "hackathon_endpoint": "https://dorahacks.io/api/v1/hub/hackathons/2507",
+    "buidls_endpoint": "https://dorahacks.io/api/v1/hub/hackathons/2507/buidls?search=proofgate",
+    "hackathon_http_status": 200,
+    "buidls_http_status": 200,
+    "hackathon_tracks": [
+      {
+        "id": 4848,
+        "name": "Default Track"
+      }
+    ],
+    "match_count": 1,
+    "submission_record_id": 61205,
+    "submission_status": 4,
+    "submit_time_unix": 1797618633,
+    "match_buidl_id": 55387,
+    "match_tracks": [
+      {
+        "id": 4848,
+        "name": "Default Track"
+      }
+    ]
   }
 }
