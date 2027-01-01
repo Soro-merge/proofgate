@@ -10,6 +10,28 @@ deploy and live checks) is recorded in `docs/verification/v2-policy-gate.md`;
 v3 verification in `docs/verification/v3-project-policy.md`. Anything
 limited or unverified is marked here instead of being implied.
 
+**Re-verification in this session (2026-12-31):** every CLI command below was
+run against the committed `bin/guard.exe` (prints `guard 3.0.0`; its
+`tool_binary_hash` is
+`e31dab2cb637421fdeb6e800b9dc82ce3cb05adaaeb2b716571eb4ce3f2c5489`) and
+matched the outputs recorded in this guide: `guard scan` on all four fixture
+pairs, `guard scan --format sarif --sarif-out`, `guard policy check` (strict
+on vulnerable, strict on remediated + wasm gate, waiver-demo active and
+expired, rule overrides), `guard policy init` (fresh write, and refusal to
+overwrite without `--force`, exit `2`), `guard wasm inspect` / `guard wasm
+diff` (forward, reverse and doc-only), `guard attest` (offline) and `guard
+verify` (7 `MATCH` lines; zeroed `report_digest` → `MISMATCH report_digest`,
+exit `1`), plus `python scripts/validate-schemas.py` (`8 files, 4 schemas, 0
+errors`). The live dashboard manifest at
+https://soro-merge.github.io/proofgate/data/manifest.json reports
+`schema_version: "proofgate-dashboard/3"`, `tool_version: "3.0.0"`, 13 bundles
+and `source_commit: "7f42cad1998e441872adb2b4cb3d1d5f75292d98"`, so the public
+site serves this build. **Not re-run in this session (marked unverified):**
+`--broadcast` on-chain publication and live `stellar contract invoke` calls
+(require the Stellar CLI plus a funded testnet identity — see section 15),
+and macOS binary execution. The interactive HTML version of the guided tour
+is `docs/tour/onboarding.html` (opens by double-click).
+
 ## 1. On-chain policy contracts (unchanged in v2 and v3)
 
 | Feature | What it does | How to use it |
@@ -41,6 +63,36 @@ contract code and **no** prebuilt wasm.
 Report digests bind `tool_version`: a 3.0.0 scan digest differs from the same
 scan under a 2.x binary, and v2 receipts verify with a v2 binary, not v3.
 Intended and documented (`docs/design/v3-project-policy.md` §1).
+
+### Verification snapshot — 2026-12-31, `bin/guard.exe` (`guard 3.0.0`)
+
+| Command | Result |
+| --- | --- |
+| `guard --version` | `guard 3.0.0`, exit `0` |
+| `guard --help` | Lists `scan`, `attest`, `verify`, `wasm`, `policy`, `help` |
+| `guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate` | `high=4 medium=2 low=0 \| verdict=fail`, 6 findings, digest `a4c68303…c5127`, exit `1` |
+| `guard scan --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate` | `high=0 medium=0 low=0 \| verdict=pass`, digest `554570af…2849e1`, exit `0` |
+| `guard scan --baseline fixtures/auth-helper/baseline --candidate fixtures/auth-helper/candidate` | `2 file(s) \| high=0 medium=0 low=0 \| verdict=pass`, digest `a7294c4a…873ce`, exit `0` |
+| `guard scan --baseline fixtures/type-break/baseline --candidate fixtures/type-break/candidate` | `high=0 medium=2 low=0 \| verdict=pass`, 2 `entrypoint-type-changed`, digest `2088a807…c08`, exit `0` |
+| `guard scan … --format sarif --sarif-out report.sarif` | SARIF 2.1.0 printed and written (`sarif written to report.sarif`), 10 rules, 6 results, exit `1`; `--format xml` → ``guard: error: unknown --format `xml`: expected one of text, json, sarif``, exit `2` |
+| `guard policy check --config examples/policy/strict.json … --today 2026-12-23` (vulnerable) | 6 findings, verdict `fail`, digest `80e850b1…3d2f2d`, exit `1` |
+| `guard policy check --config examples/policy/strict.json … --baseline-wasm contracts/prebuilt/guarded.wasm --candidate-wasm contracts/prebuilt/candidate.wasm` (remediated) | `wasm: verdict=pass changes=0`, verdict `pass`, digest `0f91c9cb…33e1f`, exit `0` |
+| `guard policy check --config examples/policy/waiver-demo.json … --today 2026-12-23` | `waived=1`, `findings=5`, verdict `fail`, exit `1` |
+| `guard policy check --config examples/policy/waiver-demo.json … --today 2028-01-01` | `expired_waiver: #0 upgrade-unprotected src/lib.rs (expired 2027-12-31)`, 6 findings, digest `80e850b1…3d2f2d`, verdict `fail`, exit `1` |
+| Rule-override config (`upgrade-unprotected: off`, `entrypoint-signature-changed: high`) | `counts: high=4 medium=1 low=0 waived=0 ignored=1`, digest `01325978…7ff46`, verdict `fail`, exit `1` |
+| `guard policy init --out proofgate.json` | `policy config written to proofgate.json`, exit `0`; re-run without `--force` → `guard: error: policy config proofgate.json already exists; pass --force to overwrite it`, exit `2` |
+| `guard wasm inspect fixtures/wasm-spec-probe/probe.wasm` | sha256 `c6555c01…47bfb`, 2763 bytes, 5 functions + metadata, exit `0` |
+| `guard wasm diff contracts/prebuilt/guarded.wasm contracts/prebuilt/candidate.wasm` | `verdict=pass \| changes=0`, exit `0` |
+| `guard wasm diff contracts/prebuilt/registry.wasm contracts/prebuilt/registry-timelock.wasm` | `verdict=pass \| changes=7` (6 low entry-point additions + `wasm-type-added RotationRequest`), exit `0` |
+| `guard wasm diff contracts/prebuilt/registry-timelock.wasm contracts/prebuilt/registry.wasm` | `verdict=fail \| changes=7` (7 high removals) |
+| `guard attest … --out out/receipt.json` (offline) | receipt written, `wasm_hash: 69da5c21…d1ac51`, `(offline: not broadcast; re-run with --broadcast to publish)`, exit `0` |
+| `guard verify --receipt out/receipt.json …` | 7 `MATCH` lines + `VERIFIED: every field in the receipt recomputes from the current source and wasm`, exit `0` |
+| `guard verify --receipt out/tampered.json …` (digest zeroed) | `MISMATCH report_digest …`, `MISMATCH: at least one receipt field does not recompute - do not trust this attestation`, exit `1` |
+| `python scripts/validate-schemas.py` | `schemas validated: 8 files, 4 schemas, 0 errors`, exit `0` |
+
+Temporary files created for these checks were deleted afterwards; only this
+documentation file and `docs/tour/onboarding.html` were added/changed by the
+verification session.
 
 ## 3. `guard scan`
 
@@ -309,9 +361,14 @@ in `Proofgate Demo` runs — see `docs/verification/ci-and-release.md`.
 
 Static GitHub Pages site at https://soro-merge.github.io/proofgate/ — generated
 by `scripts/build-site.py` from real `guard` runs, deployed by `pages.yml` from
-`main`. The live URL serves v3 content after the v3 Pages deploy (schema
-`proofgate-dashboard/3`, tool `3.0.0`, 13 bundles; run IDs in
-`docs/verification/v3-project-policy.md`). No backend, no
+`main`. The live site is up and its manifest
+(https://soro-merge.github.io/proofgate/data/manifest.json, fetched
+2026-12-31) reports `schema_version: "proofgate-dashboard/3"`,
+`tool_version: "3.0.0"`, `source_commit:
+"7f42cad1998e441872adb2b4cb3d1d5f75292d98"` (the final commit) and 13 bundles,
+so v3 content is live (v3 Pages deploy run IDs in
+`docs/verification/v3-project-policy.md`; final rebuild recorded in
+`DONE.md`). No backend, no
 write endpoints, no wallet, no transactions; CSP `default-src 'self';
 img-src 'self' data:`; no inline scripts. All frontend behaviours below were
 verified against `site/index.html` and `site/app.js` in this repository and on
@@ -354,7 +411,7 @@ the live deploy (verification in `docs/verification/v3-project-policy.md`).
 | Schema validator *(v3)* | See section 6. | `python scripts/validate-schemas.py [--data-dir <dir>]`. |
 | Doc link checker | Offline stdlib script: checks every local Markdown link in README/CHANGELOG/CONTRIBUTING/ROADMAP/docs/schemas/examples/fixtures (ignores http, anchors, fenced code); CI step runs it after schema validation. | `python scripts/check-doc-links.py`. |
 | Corpus scan harness | Reproducible real-world scan over public Soroban repos with the guard 3.0.0 binary; see `docs/field-reports/real-scans-v3.md`. | `python scripts/corpus-scan-v3.py`. |
-| Docs | Feature guide (this file), guided tour (`docs/tour/onboarding.md`), dashboard tour (`docs/tour/dashboard-onboarding.html`), living roadmap (`ROADMAP.md`), verification index (`docs/verification/README.md`), positioning (`docs/positioning.md`), threat model (`docs/threat-model.md`), v3 design contract (`docs/design/v3-project-policy.md`), v2 design contract (`docs/design/v2-policy-gate.md`), changelog (`CHANGELOG.md`), contributing (`CONTRIBUTING.md`), extending (`docs/EXTENDING.md`). | Linked from the README. |
+| Docs | Feature guide (this file), guided tour (`docs/tour/onboarding.md`, interactive HTML version `docs/tour/onboarding.html` — double-click to open, Back/Next + arrow keys, offline), dashboard tour (`docs/tour/dashboard-onboarding.html`), living roadmap (`ROADMAP.md`), verification index (`docs/verification/README.md`), positioning (`docs/positioning.md`), threat model (`docs/threat-model.md`), v3 design contract (`docs/design/v3-project-policy.md`), v2 design contract (`docs/design/v2-policy-gate.md`), changelog (`CHANGELOG.md`), contributing (`CONTRIBUTING.md`), extending (`docs/EXTENDING.md`). | Linked from the README. |
 
 ## 14. Evidence and documentation
 
@@ -393,6 +450,17 @@ the live deploy (verification in `docs/verification/v3-project-policy.md`).
 - Not verified by execution on this machine: macOS binaries were built on
   native runner labels and their Mach-O CPU types were checked (`x86_64` vs
   `arm64`), but the binaries were not executed on macOS hardware here.
+- Not re-run in the 2026-12-31 verification session (marked **unverified
+  here**): `guard attest --broadcast` on-chain publication and live
+  `stellar contract invoke` calls — both need the Stellar CLI plus a funded
+  testnet identity, which were not exercised in this session; the on-chain
+  contract IDs, transaction hashes and blocked-upgrade proof remain the
+  recorded testnet evidence in `docs/evidence/testnet.md` and
+  `deployments/testnet.json` (not re-fetched on-chain here). The on-chain
+  contracts and prebuilt wasms in this repo are the frozen v1/v2 artifacts;
+  the G5 hardened contracts (`contracts/registry-hardened`,
+  `contracts/guarded-v2`) are compiled/unit-tested only and **not deployed**
+  (see `DONE.md`).
 - Verified by real runs on 2026-12-24 (details in
   `docs/verification/v3-project-policy.md`): local 70 tests, fmt/clippy clean,
   all fixture/policy CLI checks above, dashboard build (13 bundles) and schema
