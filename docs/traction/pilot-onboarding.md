@@ -379,25 +379,32 @@ covered by the recorded evidence and is not required for a pilot.
   Proofgate is a narrow pre-upgrade hazard gate. It does not review business
   logic, economic design, reentrancy, arithmetic, oracle use, access-control
   intent beyond `require_auth` heuristics, or deployed-contract history.
-- **Scanner limits:** 10 source-level rules on a text heuristic (no `syn` AST,
-  no control-flow/data-flow, no module-path/`pub use`, macro, trait or generic
-  resolution; external helpers invisible; malformed Rust exits `2` with no
-  verdict). See
+- **Scanner limits:** 10 source-level rules, mostly a text heuristic with
+  partial `syn` AST extraction (no path-sensitive auth, no control-flow/data-flow,
+  no module-path/`pub use`, macro, trait or generic resolution; external helpers
+  invisible; malformed Rust exits `2` with no verdict). See
   [real-scans-v5.md](../field-reports/real-scans-v5.md) §8 and
   [v4-ast-analysis.md](../design/v4-ast-analysis.md). A clean scan is not proof
-  of safety; eleven zero-finding corpus pairs were not audited for false
-  negatives.
+  of safety: the 11 zero-finding corpus pairs were audited on 2026-01-01 and
+  **9 were true negatives, 2 were false negatives** (persisted-layout changes
+  outside the `DataKey`-only rule; see
+  [corpus-zero-finding-audit.md](../verification/corpus-zero-finding-audit.md)).
 - **Wasm tools are public-interface only**; storage layouts cannot be
   recovered from compiled wasm.
-- **Contracts are a frozen v1/v2 spike with known gaps** (design only, not
-  fixed in shipped wasm): caller-supplied `admin_id` off the guarded path;
-  rotation authority equals quorum authority (2-of-3, no stake/slashing/veto);
-  re-proposal griefing; failed receipts consume slots; no receipt-contents
-  getter or events; one unbounded instance-storage receipt `Map` (rent/size
-  limits not verified on-chain); guarded constructor accepts delay `0`/`1`.
-  Details: [threat-model.md](../threat-model.md),
+- **Contracts in the `v3.0.0` release are a frozen v1/v2 spike with known
+  gaps** (the frozen wasms remain unchanged): caller-supplied `admin_id` off
+  the guarded path; rotation authority equals quorum authority (2-of-3, no
+  stake/slashing/veto); re-proposal griefing; failed receipts consume slots; no
+  receipt-contents getter or events; one unbounded instance-storage receipt
+  `Map` (rent/size limits not verified on-chain); guarded constructor accepts
+  delay `0`/`1`. The new G5 hardened contracts (`contracts/registry-hardened`,
+  `contracts/guarded-v2`) address these design directions, pass 56 tests, and
+  were deployed to Stellar **testnet** on 2026-12-31
+  (`docs/evidence/testnet-v3.md`, `deployments/testnet-v3.json`); they are not
+  in the `v3.0.0` release and are not independently audited. Details:
+  [threat-model.md](../threat-model.md),
   [registry-storage-growth.md](../research/registry-storage-growth.md),
-  [v5-registry-hardening.md](../design/v5-registry-hardening.md) (PLANNED).
+  [v5-registry-hardening.md](../design/v5-registry-hardening.md).
 - **Release binary vs `main`:** post-release scanner refinements are not in the
   `v3.0.0` assets; both print `guard 3.0.0`.
 - **No hosted service, no write API, no wallet.** The dashboard is a static
@@ -569,7 +576,13 @@ Note: the project currently has opened no outbound issues. Unsolicited issues
 are often perceived as spam; prefer a discussion or the project's stated
 contact route where one exists.
 
-### 9.4 DoraHacks Build 55387 update (owner-only paste — the agent cannot edit the page)
+### 9.4 DoraHacks Build 55387 update (links saved 2027-01-01; description addendum optional)
+
+As of 2027-01-01 the signed-in owner edit populated the DoraHacks Build 55387
+video and link fields (`demo_video_url` = raw `demo-video.mp4`, repo, live site,
+historical narrated demo); see
+[the confirmed submission record](../verification/dorahacks-submission.md).
+The description addendum below remains an optional paste for the owner:
 
 ```text
 Update <YYYY-MM-DD>: Proofgate repository status
@@ -598,7 +611,7 @@ Channel options (details and the `PLANNED` labels in
 | `v3.0.0` release binaries (4 OS + `.sha256`) and prebuilt wasms | Yes | Use the release URL in outreach |
 | Repo-local composite action (`Soro-merge/proofgate/.github/actions/proofgate@v3.0.0`) | Yes, not Marketplace listed | Offer it to a pilot for their upgrade PR; collect friction |
 | Read-only dashboard at <https://soro-merge.github.io/proofgate/> | Yes (static, no writes) | Use as a zero-install preview in messages |
-| DoraHacks Build 55387 page | Yes, owner-only edit | Paste the repo-side addenda from [submission.md](../submission.md) and project updates |
+| DoraHacks Build 55387 page | Yes, editable while signed in as `eleven-smg`; video + links saved 2027-01-01 | Optional: paste the repo-side description addenda from [submission.md](../submission.md) and project updates |
 | Stellar / Soroban developer communities (Discord, forums, developer groups) | Not used yet | Post the honest showcase message where self-promotion is allowed; answer questions |
 | Named Soroban teams with upgradeable contracts (public repos) | Not contacted yet | Send short invitations; track in a private outreach log |
 | GitHub Marketplace wrapper action (JS/Docker) | PLANNED, not built | Separate repo; not required for a pilot |
@@ -611,9 +624,10 @@ Next owner actions (in order; none is done until its output exists):
 
 1. [OWNER] Post the invitation in Stellar/Soroban developer communities where
    self-promotion is permitted; record URL, date and any replies.
-2. [OWNER] Paste the 2026-12-25 and 2026-12-29 addenda from
-   [submission.md](../submission.md) into DoraHacks Build 55387, plus an honest
-   project update if useful.
+2. [OWNER] Optional: paste the 2026-12-25 and 2026-12-29 addenda from
+   [submission.md](../submission.md) into the DoraHacks Build 55387 description
+   (video and link fields were already saved 2027-01-01; see
+   [dorahacks-submission.md](../verification/dorahacks-submission.md)).
 3. [OWNER] Send the short invitation to a shortlist of named teams whose
    contracts are upgradeable (public sources only; the 20 pinned repositories in
    [real-scans-v5.md](../field-reports/real-scans-v5.md) are a starting point).

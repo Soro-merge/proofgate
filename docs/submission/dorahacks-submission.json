@@ -1,0 +1,58 @@
+{
+  "verified_at": "2027-01-01T13:15:18.421Z",
+  "source_url": "https://dorahacks.io/api/v1/hub/buidls/55387?og_image=false",
+  "source_http_status": 200,
+  "date_header": "Fri, 01 Jan 2027 13:15:18 GMT",
+  "build_id": 55387,
+  "build_url": "https://dorahacks.io/build/55387",
+  "name": "Proofgate",
+  "owner_id": 362389,
+  "owner_login": "eleven-smg",
+  "owner_info": {
+    "nick_name": "eleven-smg",
+    "username": "u_920200260cf34d",
+    "avatar_url": "https://avatars.githubusercontent.com/u/269124371?v=4"
+  },
+  "last_editor": {
+    "id": 362389,
+    "nick_name": "eleven-smg",
+    "username": "u_920200260cf34d"
+  },
+  "github_url": "https://github.com/Soro-merge/proofgate",
+  "demo_url": "https://soro-merge.github.io/proofgate/",
+  "demo_video_url": "https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4",
+  "links": [
+    "https://github.com/Soro-merge/proofgate",
+    "https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo-narrated.mp4",
+    "https://soro-merge.github.io/proofgate/",
+    "https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4"
+  ],
+  "social_urls": [
+    "https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo-narrated.mp4"
+  ],
+  "review_status": 1,
+  "is_private": false,
+  "is_deleted": false,
+  "is_archived": false,
+  "edit_time_unix": 1798809148,
+  "edit_time_utc": "2027-01-01T13:12:28Z",
+  "updated_at_raw": "2027-01-01T21:12:28",
+  "updated_at_utc": "2027-01-01T13:12:28Z",
+  "save_request": {
+    "method": "PATCH",
+    "url": "https://dorahacks.io/api/v1/hub/buidls/v2/55387",
+    "status": 200,
+    "started_at": "2027-01-01T13:12:28.182Z",
+    "response_date": "Fri, 01 Jan 2027 13:12:28 GMT",
+    "request_id": "req_de19b5e7e2164d078ecfecbc010976d1",
+    "request_link_count": 4,
+    "response_demo_video_url": "https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4"
+  },
+  "browser_ui": {
+    "signed_in_owner": "eleven-smg",
+    "saved_page_visible": true,
+    "screenshot_path": "docs/submission-dorahacks.png",
+    "screenshot_taken_at": "2027-01-01T13:14:40Z"
+  },
+  "notes": "Observed from the same-origin browser fetch after the DoraHacks edit modal saved successfully. The PATCH response and subsequent public GET both returned demo_video_url plus the four link entries."
+}

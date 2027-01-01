@@ -1090,9 +1090,12 @@ fn malformed_source_file_produces_controlled_error_not_panic() {
 
     // The scanner should exit 2 (controlled error) rather than panic or crash
     assert_eq!(
-        run.code, Some(2),
+        run.code,
+        Some(2),
         "expected exit 2 for malformed source, got {:?}\nstdout: {}\nstderr: {}",
-        run.code, run.stdout, run.stderr
+        run.code,
+        run.stdout,
+        run.stderr
     );
     // Should have a parse error message in stderr
     assert!(

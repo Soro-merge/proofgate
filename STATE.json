@@ -1,0 +1,87 @@
+{
+  "project": "Proofgate",
+  "phase": "FINAL_SUBMISSION",
+  "status": "COMPLETE",
+  "updated_at": "2027-01-01T13:28:44Z",
+  "deadline_utc": "2027-01-01T17:00:00Z",
+  "branch": "main",
+  "last_code_commit": "5f14c723be1c4800b4b819a08089a1d6b1b9d10a",
+  "tool_version": "3.0.0",
+  "release": {
+    "tag": "v3.0.0",
+    "unchanged": true
+  },
+  "hackathon_release": {
+    "tag": "v1.0.0-hackathon",
+    "unchanged": true
+  },
+  "verification": {
+    "cargo_test_workspace": "238 passed, 0 failed",
+    "guard_tests": {
+      "unit": 81,
+      "cli": 19,
+      "parser_props": 54
+    },
+    "contract_tests": {
+      "registry": 3,
+      "registry_timelock": 23,
+      "guarded": 2,
+      "guarded_v2": 11,
+      "registry_hardened": 45,
+      "candidate": 0
+    },
+    "cargo_fmt": "clean",
+    "cargo_clippy": "clean (-D warnings)",
+    "doc_links": "372 links checked, 0 broken across 45 files",
+    "schema_validation": "8 files, 4 schemas, 0 errors"
+  },
+  "dorahacks": {
+    "build_id": 55387,
+    "build_url": "https://dorahacks.io/build/55387",
+    "owner": "eleven-smg",
+    "review_status": 1,
+    "edit_time_utc": "2027-01-01T13:12:28Z",
+    "save_request_id": "req_de19b5e7e2164d078ecfecbc010976d1",
+    "demo_video_url": "https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4",
+    "github_url": "https://github.com/Soro-merge/proofgate",
+    "demo_url": "https://soro-merge.github.io/proofgate/",
+    "public_get_verified_at": "2027-01-01T13:15:18.421Z",
+    "description_updated": false,
+    "evidence": [
+      "docs/verification/dorahacks-submission.md",
+      "docs/submission/dorahacks-submission.json",
+      "docs/submission-dorahacks.png"
+    ]
+  },
+  "testnet_v3": {
+    "network": "testnet",
+    "registry_hardened": "CDINC6JF6JAIAAQDXIPTX3XGVSJ7CCFAJLYLVXXKY3XA4JIINWCKL3RM",
+    "guarded_v2_proof": "CBL24H4MXZWOTCRD4D7LLPPMIJOR7PNNQEYULRF4WFUQ63RWINXMKJNC",
+    "guarded_v2_active": "CBFV3DBEMFUBJ3XGPQKW27GSWKE2ZERNG2H57ODEGZC44WF2GGXA2YAK",
+    "evidence": [
+      "deployments/testnet-v3.json",
+      "docs/evidence/testnet-v3.md"
+    ]
+  },
+  "corpus_audit": {
+    "pairs": 11,
+    "true_negatives": 9,
+    "false_negatives": 2,
+    "not_audited": 0,
+    "evidence": "docs/verification/corpus-zero-finding-audit.md"
+  },
+  "remaining_gaps": [
+    "DoraHacks description not refreshed (video + links only)",
+    "Scanner remains heuristic 10-rule v3 with partial syn AST; no path-sensitive auth or per-file parse recovery",
+    "2 corpus false negatives not fixed (DataKey-only storage rule)",
+    "No mainnet deployment",
+    "No third-party security audit and no external traction"
+  ],
+  "next_actions_for_user": [],
+  "decisions_needed_from_user": [],
+  "trackers": [
+    "STATE.json",
+    "QUEUE.json",
+    "PROGRESS.md"
+  ]
+}

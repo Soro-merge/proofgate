@@ -1,0 +1,70 @@
+{
+  "schema": "proofgate.queue/1",
+  "updated_at": "2027-01-01T13:28:44Z",
+  "items": [
+    {
+      "id": "Q1",
+      "title": "Testnet v3 deployment evidence",
+      "status": "DONE",
+      "evidence": [
+        "deployments/testnet-v3.json",
+        "docs/evidence/testnet-v3.md"
+      ]
+    },
+    {
+      "id": "Q2",
+      "title": "G5 contract re-entry fixes",
+      "status": "DONE",
+      "evidence": [
+        "contracts/registry-hardened/src/lib.rs",
+        "contracts/guarded-v2/src/lib.rs"
+      ],
+      "commits": [
+        "6d33995",
+        "6547235",
+        "065a1fb"
+      ]
+    },
+    {
+      "id": "Q3",
+      "title": "Corpus zero-finding audit (11 pairs)",
+      "status": "DONE",
+      "evidence": [
+        "docs/verification/corpus-zero-finding-audit.md"
+      ],
+      "commits": [
+        "7949c96",
+        "5f14c72"
+      ]
+    },
+    {
+      "id": "Q4",
+      "title": "DoraHacks Build 55387 video + links update",
+      "status": "DONE",
+      "evidence": [
+        "docs/verification/dorahacks-submission.md",
+        "docs/submission/dorahacks-submission.json",
+        "docs/submission-dorahacks.png"
+      ]
+    },
+    {
+      "id": "Q5",
+      "title": "Workspace verification (fmt, clippy, tests, doc links, schemas)",
+      "status": "DONE",
+      "evidence": [
+        "DONE.md"
+      ]
+    },
+    {
+      "id": "Q6",
+      "title": "Final evidence docs + trackers committed and pushed",
+      "status": "DONE",
+      "evidence": [
+        "DONE.md",
+        "STATE.json",
+        "QUEUE.json",
+        "PROGRESS.md"
+      ]
+    }
+  ]
+}

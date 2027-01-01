@@ -1,7 +1,8 @@
 # Verification documents — index
 
-Status as of 2026-12-25 (`guard 3.0.0`, `v3.0.0`). Frozen historical records are
-kept unchanged; current evidence lives in the v3 documents.
+Status as of 2027-01-01 (`guard 3.0.0`, `v3.0.0`). Frozen historical records are
+kept unchanged; current evidence lives in the v3 documents and 2027-01-01 audit
+records.
 
 | Document | Scope | Status |
 | --- | --- | --- |
@@ -14,7 +15,8 @@ kept unchanged; current evidence lives in the v3 documents.
 | [`e3-testnet-delay-proof.md`](e3-testnet-delay-proof.md) | Testnet review-delay proof (E3) | Historical v1 snapshot (on-chain record unchanged) |
 | [`e4-attester-rotation-proof.md`](e4-attester-rotation-proof.md) | Attester-rotation testnet proof (E4) | Historical v1 snapshot (on-chain record unchanged) |
 | [`e6-dashboard.md`](e6-dashboard.md) | v1 offline dashboard (E6) | Historical v1 snapshot |
-| [`dorahacks-submission.md`](dorahacks-submission.md) | DoraHacks Build 55387 submission record + v3 addendum note | Submission record (2026-12-18) + 2026-12-25 addendum note |
+| [`dorahacks-submission.md`](dorahacks-submission.md) | DoraHacks Build 55387 submission record, v3 addendum note, and confirmed 2027-01-01 owner edit (video + links) | Updated 2027-01-01 (API-confirmed) |
+| [`corpus-zero-finding-audit.md`](corpus-zero-finding-audit.md) | Manual false-negative audit of the 11 zero-finding v5 corpus pairs: 9 true negatives, 2 false negatives | Current (2026-01-01) |
 
 Related evidence outside this folder:
 
@@ -26,6 +28,8 @@ Related evidence outside this folder:
 - [`../positioning.md`](../positioning.md) — problem, competitive positioning, distribution and funding options.
 - [`../threat-model.md`](../threat-model.md) — assets, actors, trust assumptions and attester operations.
 - [`../submission.md`](../submission.md) — 2026-12-18 submission text + dated v3.0.0 addendum for the DoraHacks listing.
+- [`../submission/dorahacks-submission.json`](../submission/dorahacks-submission.json) — exact API-observed DoraHacks fields and save request metadata (2027-01-01).
+- [`../submission-dorahacks.png`](../submission-dorahacks.png) — live DoraHacks Build 55387 page screenshot (2027-01-01).
 
 ## Frozen artifacts (not changed by v2/v3)
 

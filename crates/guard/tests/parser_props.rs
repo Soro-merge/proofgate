@@ -433,8 +433,13 @@ impl Vault {
     assert_eq!(fns[0].name, "transfer");
     assert_eq!(fns[0].params, 4);
     // Param types should be normalised without whitespace
-    assert!(fns[0].param_types.contains(&"Map<Address,Vec<u32>>".to_string()));
-    assert!(fns[0].has_require_auth, "require_auth should be detected in body");
+    assert!(fns[0]
+        .param_types
+        .contains(&"Map<Address,Vec<u32>>".to_string()));
+    assert!(
+        fns[0].has_require_auth,
+        "require_auth should be detected in body"
+    );
 }
 
 #[test]
@@ -456,7 +461,10 @@ impl FungibleToken for Vault {
     assert_eq!(fns.len(), 2);
     // Trait impl methods are NOT public (they get Inherited visibility)
     assert!(!fns[0].is_pub, "trait impl method should not have pub");
-    assert!(fns[0].is_trait_impl, "should be marked as trait impl method");
+    assert!(
+        fns[0].is_trait_impl,
+        "should be marked as trait impl method"
+    );
     assert!(fns[0].in_contractimpl, "should be inside contractimpl");
 }
 
@@ -468,7 +476,10 @@ pub fn f<'a>(env: &'a Env, other: &'a mut Env) -> &'a Env { env }
 "#;
     let clean = sanitise(src);
     assert!(clean.contains("&'a Env"), "lifetime lost: {clean:?}");
-    assert!(clean.contains("&'a mut Env"), "mutable lifetime lost: {clean:?}");
+    assert!(
+        clean.contains("&'a mut Env"),
+        "mutable lifetime lost: {clean:?}"
+    );
 }
 
 #[test]
@@ -522,7 +533,10 @@ impl C {
     // The heuristic parser will fail, syn will fail, so we get empty
     let result = extract_functions(&clean);
     // The function returns Result, so it won't panic
-    assert!(result.is_ok() || result.is_err(), "should return Result, never panic");
+    assert!(
+        result.is_ok() || result.is_err(),
+        "should return Result, never panic"
+    );
 }
 
 #[test]
@@ -545,7 +559,10 @@ enum DataKey {
     assert_eq!(dk.variants, vec!["Admin", "Registry", "Delay"]);
     // Check variant shapes
     assert!(dk.variant_shapes.iter().any(|s| s == "Admin"));
-    assert!(dk.variant_shapes.iter().any(|s| s == "Registry{path:String,count:u64}"));
+    assert!(dk
+        .variant_shapes
+        .iter()
+        .any(|s| s == "Registry{path:String,count:u64}"));
     assert!(dk.variant_shapes.iter().any(|s| s == "Delay(u32)"));
 }
 
@@ -568,13 +585,19 @@ impl Helper {
     let clean = sanitise(src);
     let fns = extract_functions(&clean).unwrap();
     assert_eq!(fns.len(), 2);
-    
+
     let upgrade_fn = fns.iter().find(|f| f.name == "upgrade").unwrap();
-    assert!(upgrade_fn.in_contractimpl, "upgrade should be in #[contractimpl]");
+    assert!(
+        upgrade_fn.in_contractimpl,
+        "upgrade should be in #[contractimpl]"
+    );
     assert!(upgrade_fn.is_pub, "upgrade should be pub");
-    
+
     let util_fn = fns.iter().find(|f| f.name == "util").unwrap();
-    assert!(!util_fn.in_contractimpl, "util should not be in #[contractimpl]");
+    assert!(
+        !util_fn.in_contractimpl,
+        "util should not be in #[contractimpl]"
+    );
     assert!(util_fn.is_pub, "util should be pub");
 }
 

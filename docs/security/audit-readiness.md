@@ -1,6 +1,17 @@
 # Proofgate external audit readiness pack (G12)
 
-Status date: **2026-12-29**.
+Status date: **2027-01-01** (originally assembled 2026-12-29; refreshed for
+G5 build/testnet status, the 2027-01-01 workspace test run, and the corpus
+zero-finding audit).
+
+> **2027-01-01 update:** the G5 hardened contracts (`contracts/registry-hardened`,
+> `contracts/guarded-v2`) now exist, pass 56 contract tests (45 + 11), and are
+> deployed to Stellar **testnet** with a live quorum + delay + upgrade proof
+> ([testnet-v3.md](../evidence/testnet-v3.md), `deployments/testnet-v3.json`).
+> The 11 zero-finding corpus pairs were audited: 9 true negatives, 2 false
+> negatives ([corpus-zero-finding-audit.md](../verification/corpus-zero-finding-audit.md)).
+> Current workspace tests: **238 passed, 0 failed** (2027-01-01). The frozen
+> v1/v2 crates and artifacts remain unchanged. No external audit exists.
 
 > **Status: no third-party security audit has been performed.** No auditor has
 > reviewed the contracts, CLI, composite action, schemas or dashboard, and no
@@ -40,17 +51,17 @@ network/host/toolchain and GitHub are out of scope.
 
 | Asset | Where in the repository | Version / freeze state | Notes for the auditor |
 | --- | --- | --- | --- |
-| `guard` CLI: scanner | [crates/guard/src/scan.rs](../../crates/guard/src/scan.rs), [main.rs](../../crates/guard/src/main.rs) | Version string `3.0.0`. Release tag `v3.0.0` (`82235d9`); post-release scanner refinements on `main` (`4903ee7`, `55635d6`) keep the same version string | 10 source-level upgrade-hazard rules; text heuristic, no `syn` AST. Pin the commit audited. |
+| `guard` CLI: scanner | [crates/guard/src/scan.rs](../../crates/guard/src/scan.rs), [main.rs](../../crates/guard/src/main.rs) | Version string `3.0.0`. Release tag `v3.0.0` (`82235d9`); post-release scanner refinements on `main` (`4903ee7`, `55635d6`) keep the same version string | 10 source-level upgrade-hazard rules; mostly a text heuristic with partial `syn` AST extraction (no path-sensitive auth, no per-file parse recovery). Pin the commit audited. |
 | `guard` policy gate, policy SARIF, Markdown summary | [crates/guard/src/policy.rs](../../crates/guard/src/policy.rs), [sarif.rs](../../crates/guard/src/sarif.rs), [report.rs](../../crates/guard/src/report.rs) | Same as above | Config validation (`proofgate-policy/1`), deterministic `policy_digest` excluding `evaluated_on` and `$schema`, waiver expiry, rule overrides. |
 | `guard` wasm tools | [crates/guard/src/wasm.rs](../../crates/guard/src/wasm.rs) | Unchanged since v2.0.0 | `wasm inspect` / `wasm diff` decode `contractspecv0`/metadata; public interface only. |
 | `guard` attest / verify and chain call | [crates/guard/src/chain.rs](../../crates/guard/src/chain.rs) | Unchanged since v3.0.0 release (CLI passes `--admin_id`) | Offline receipt by default; `--broadcast` invokes Stellar CLI and registry `attest`. |
-| CLI black-box and property tests | [crates/guard/tests/cli.rs](../../crates/guard/tests/cli.rs), [parser_props.rs](../../crates/guard/tests/parser_props.rs) | As of `8364b51` | 18 CLI tests; 11 deterministic property tests plus 34 re-run module unit tests via `#[path]`. No `cargo-fuzz` harness (NOT DONE). |
+| CLI black-box and property tests | [crates/guard/tests/cli.rs](../../crates/guard/tests/cli.rs), [parser_props.rs](../../crates/guard/tests/parser_props.rs) | As of 2027-01-01 (`5f14c72` + docs update) | 81 unit + 19 CLI + 54 parser_props guard tests; workspace total **238 passed, 0 failed** (contracts 84). No `cargo-fuzz` harness (NOT DONE). |
 | JSON Schemas + validator | [schemas/policy.schema.json](../../schemas/policy.schema.json), `report`, `policy-report`, `receipt` schemas; [scripts/validate-schemas.py](../../scripts/validate-schemas.py) | v3.0.0 | Strict Draft 2020-12, `additionalProperties: false`. |
 | Registry v1 contract | [contracts/registry/src/lib.rs](../../contracts/registry/src/lib.rs), [test.rs](../../contracts/registry/src/test.rs); prebuilt [registry.wasm](../../contracts/prebuilt/registry.wasm) | **Frozen** v1; unchanged since `v1.0.0-hackathon` | 3 immutable attesters, 2-of-3 quorum, `admin_id` supplied by caller. Deployed on testnet. |
 | Registry v2 with rotation | [contracts/registry-timelock/src/lib.rs](../../contracts/registry-timelock/src/lib.rs), [test.rs](../../contracts/registry-timelock/src/test.rs); prebuilt [registry-timelock.wasm](../../contracts/prebuilt/registry-timelock.wasm) | **Frozen** v2.0.0; no source or wasm change since; 23 tests incl. 2 G12 characterisation tests | Same gate plus timelocked 2-of-3 rotation. Deployed on testnet (E4 proof). |
 | Guarded contract | [contracts/guarded/src/lib.rs](../../contracts/guarded/src/lib.rs), [test.rs](../../contracts/guarded/src/test.rs); prebuilt [guarded.wasm](../../contracts/prebuilt/guarded.wasm) | **Frozen** v1; unchanged | `upgrade()` = admin auth + registry `upgrade_allowed` + review delay → `update_current_contract`. |
 | Candidate v2 artifact | [contracts/candidate/src/lib.rs](../../contracts/candidate/src/lib.rs); prebuilt [candidate.wasm](../../contracts/prebuilt/candidate.wasm) | **Frozen** artifact | Demo candidate upgrade; interface identical to guarded (docs differ). |
-| Planned hardened contracts | [v5-registry-hardening.md](../design/v5-registry-hardening.md) | **PLANNED — not built** (`contracts/registry-hardened`, `contracts/guarded-v2` do not exist) | Not in code-audit scope yet; could be a separate design review. |
+| Hardened contracts (G5) | [contracts/registry-hardened](../../contracts/registry-hardened/src/lib.rs), [contracts/guarded-v2](../../contracts/guarded-v2/src/lib.rs), prebuilt [prebuilt-v3](../../contracts/prebuilt-v3); design [v5-registry-hardening.md](../design/v5-registry-hardening.md) | **Built and deployed to testnet 2026-12-31** (not in `v3.0.0` release): registry-hardened `CDINC6JF6JAIAAQDXIPTX3XGVSJ7CCFAJLYLVXXKY3XA4JIINWCKL3RM`, guarded-v2 proof `CBL24H4M...` / active `CBFV3DBE...`; 45 + 11 tests | Bound stored admin via `upgrade_allowed_for`, separate guardian rotation authority, passing-only receipt cap, receipt getters/events, minimum delay, per-key persistent receipts. Evidence: [testnet-v3.md](../evidence/testnet-v3.md), [testnet-v3.json](../../deployments/testnet-v3.json). Not independently audited. |
 | Scripts / harnesses | [scripts/corpus-scan-v3.py](../../scripts/corpus-scan-v3.py), [scripts/build-site.py](../../scripts/build-site.py), [scripts/validate-schemas.py](../../scripts/validate-schemas.py), [scripts/check-doc-links.py](../../scripts/check-doc-links.py), [scripts/demo.sh](../../scripts/demo.sh), [scripts/demo.ps1](../../scripts/demo.ps1), [scripts/reproduce-blocked-upgrade.ps1](../../scripts/reproduce-blocked-upgrade.ps1) | As of `8364b51` | Evidence generators; not security boundaries, but audit any claim they produce. |
 | CI, release, signing | [.github/workflows/ci.yml](../../.github/workflows/ci.yml), [proofgate-demo.yml](../../.github/workflows/proofgate-demo.yml), [pages.yml](../../.github/workflows/pages.yml), [release.yml](../../.github/workflows/release.yml), [.github/actions/proofgate/action.yml](../../.github/actions/proofgate/action.yml) | v3.0.0 | SHA-256 checksum files only; no GPG/cosign/Sigstore signature, no build provenance attestation; actions referenced by tag, not commit SHA. |
 | Static dashboard | `site/` frontend, generated by `scripts/build-site.py` | v3.0.0 | Read-only, static, no backend, no wallet, no writes, CSP set. |
@@ -63,9 +74,13 @@ mainnet deployment and operations.
 
 ## 3. Known findings, limitations and unfixed items
 
-Everything below is visible in the repository and is **unfixed in shipped
-code** unless marked otherwise. The audit should confirm, refute or reprioritise
-them; nothing here is a finding by an external auditor.
+Everything below is visible in the repository. Unless marked otherwise, these
+items remain **unfixed in the frozen v1/v2 contracts** that are part of the
+`v3.0.0` release and original testnet proofs; the new G5 hardened contracts
+(`contracts/registry-hardened`, `contracts/guarded-v2`, testnet-deployed
+2026-12-31) implement the corresponding design directions listed in the table.
+The audit should confirm, refute or reprioritise them; nothing here is a
+finding by an external auditor.
 
 ### 3.1 Threat-model gaps (contracts)
 
@@ -111,10 +126,12 @@ These are caveats, not fixes; the tests pin current behaviour.
 Source: [real-scans-v5.md](../field-reports/real-scans-v5.md) §8 and
 [v4-ast-analysis.md](../design/v4-ast-analysis.md).
 
-1. Still a text heuristic, not a `syn` AST: macro-generated impls/entrypoints
-   and unusual attribute syntax are opaque; module paths and `pub use`
-   re-exports are not resolved; path-sensitive `require_auth` is not
-   implemented; per-file parse recovery is not implemented.
+1. Still primarily a text heuristic with only partial `syn` AST extraction
+   (function/enum extraction with heuristic fallback): macro-generated impls
+   and entrypoints and unusual attribute syntax are opaque; module paths and
+   `pub use` re-exports are not resolved; path-sensitive `require_auth` is not
+   implemented (unwired prototype fields removed in `87815ca`); per-file parse
+   recovery is not implemented.
 2. `#[contractimpl]` gating falls back to the legacy `pub fn` rule when neither
    tree contains a literal `#[contractimpl]` attribute.
 3. Trait-impl methods inside `#[contractimpl]` are assumed to be entrypoints.
@@ -126,8 +143,10 @@ Source: [real-scans-v5.md](../field-reports/real-scans-v5.md) §8 and
    `guard policy init` writes `fail_on: "medium"`, the default policy
    `fail_on` is `high`.
 7. Corpus is small: 20 pinned pairs, 8 with findings in v5; the 11 zero-finding
-   pairs were not manually audited for false negatives beyond the base-vs-base
-   control scan.
+   pairs were manually audited on 2026-01-01: **9 true negatives, 2 false
+   negatives** (`Kinlock-Org/kinlock-contracts`, `Stellar-Policy-Pay/contracts`
+   — persisted-layout changes outside the `DataKey`-only storage rule; see
+   [corpus-zero-finding-audit.md](../verification/corpus-zero-finding-audit.md)).
 8. One pair (QuickLendX) has no verdict: its pinned candidate contains a
    syntactically malformed `bid.rs`; `guard` exits `2`. Recorded as a failure,
    not as clean.
@@ -151,8 +170,10 @@ entrypoint gating, `fuzz`/`benches` exclusion. Corpus v5 on a local build of
 
 Still open: `syn` AST pass, module-path/`pub use` resolution, path-sensitive
 `require_auth`, per-file parse recovery, wasm storage-key diff,
-`parse_warnings` schema/version, `cargo-fuzz` harness, module split; all G5
-contract defects in section 3.1; external audit (this pack).
+`parse_warnings` schema/version, `cargo-fuzz` harness, module split; fixing the
+two corpus false negatives; external audit of the frozen v1/v2 and new G5
+contracts (this pack). G5 design directions are implemented in the testnet
+`registry-hardened` / `guarded-v2` contracts (2026-12-31).
 
 Honest scope that is not a defect: testnet only; dashboard static/read-only;
 on-chain attestation is an offline receipt unless broadcast; macOS binaries
@@ -166,7 +187,8 @@ All evidence is in-repository and reproducible offline except the corpus scans
 
 | Evidence | Where | Recorded result |
 | --- | --- | --- |
-| Workspace tests | `cargo test --workspace`; [ROADMAP.md](../../ROADMAP.md) P6.4 | 169 passed, 0 failed executed / 135 unique (guard 141/107: 78 unit + 18 CLI + 45 parser_props = 11 property + 34 re-run module tests; contracts 2 guarded + 3 registry + 23 registry-timelock) |
+| Workspace tests (2027-01-01) | `cargo test --workspace`; [DONE.md](../../DONE.md) | **238 passed, 0 failed** (guard 154 = 81 unit + 19 CLI + 54 parser_props; contracts 84 = registry 3, registry-timelock 23, guarded 2, guarded-v2 11, registry-hardened 45, candidate 0) |
+| Workspace tests (historical pack run) | `cargo test --workspace`; [ROADMAP.md](../../ROADMAP.md) P6.4 | 169 passed, 0 failed executed / 135 unique (guard 141/107: 78 unit + 18 CLI + 45 parser_props = 11 property + 34 re-run module tests; contracts 2 guarded + 3 registry + 23 registry-timelock) |
 | Format / lint | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | exit 0 / clean on `55635d6` and `8364b51` |
 | Contract tests | `cargo test -p registry`; `cargo test -p registry-timelock`; `cargo test -p guarded` | 3; 23 (21 + 2 G12 characterisation; existing snapshots unchanged); 2 |
 | Fixture determinism | [v3-project-policy.md](../verification/v3-project-policy.md) §3; `guard scan --baseline fixtures/... --candidate fixtures/...` | vulnerable 6 findings (4 high, 2 medium), exit 1, digest `a4c68303470141ed73ca029cacc1299a346d7ca04f58b136c13e5a20a42c5127` (unchanged after scanner wave); remediated 0, digest `554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1`; auth-helper 0; type-break 2 medium; repeated runs byte-identical |
@@ -176,6 +198,8 @@ All evidence is in-repository and reproducible offline except the corpus scans
 | Corpus v4 (frozen) | [real-scans-v4.md](../field-reports/real-scans-v4.md), [real-scans-v4-results.json](../field-reports/real-scans-v4-results.json) | 20 pairs, 19 valid / 1 exit-2; 95 findings, 21 TP / 74 FP; 0 control findings |
 | Corpus v5 (current) | [real-scans-v5.md](../field-reports/real-scans-v5.md), [real-scans-v5-results.json](../field-reports/real-scans-v5-results.json) | 20 pairs, 19 valid / 1 exit-2 (QuickLendX malformed source); 26 findings, 26 TP / 0 FP (6 high, 20 medium); 0 control findings; local build of `55635d6`, guard SHA-256 `5e9527b55aa5f4e03be1ea1c2f8f6f659b01853167a198f5e48bc12ea0582c9f` |
 | Storage-growth tests + note | `registry-timelock/src/test.rs` (last two tests), snapshots, [registry-storage-growth.md](../research/registry-storage-growth.md) | `receipts_grow_unboundedly_with_distinct_pairs`; `failed_attestations_consume_slots_and_a_full_list_blocks_the_next_attester`; 23/23; new snapshots 83,372 B and 18,586 B; rent not measured |
+| G5 testnet deployment (2026-12-31) | [deployments/testnet-v3.json](../../deployments/testnet-v3.json), [docs/evidence/testnet-v3.md](../evidence/testnet-v3.md) | `registry-hardened` `CDINC6JF…KL3RM`, `guarded-v2` proof `CBL24H4M…XMJNC`, active `CBFV3DBE…XA2YAK`; deploy/attest/upgrade tx hashes recorded; unattested upgrade refused in simulation; 56 contract tests pass |
+| Corpus zero-finding audit (2026-01-01) | [corpus-zero-finding-audit.md](../verification/corpus-zero-finding-audit.md) | 11/11 pairs audited: 9 true negatives, 2 false negatives (`Kinlock-Org/kinlock-contracts`, `Stellar-Policy-Pay/contracts`), 0 not audited |
 | Frozen v1 testnet record | [deployments/testnet.json](../../deployments/testnet.json), [docs/evidence/testnet.md](../evidence/testnet.md) | Registry `CBEQFVNL…WZX`, guarded `CDUQ4WEW…L26F` (now version 2), candidate wasm hash `69da5c21…ac51`, quorum ledger 6284288, delay 1; deploy/attest/upgrade tx hashes; blocked unattested upgrade fails in simulation |
 | E3 delay proof | [deployments/testnet-delay-proof.json](../../deployments/testnet-delay-proof.json), [e3-testnet-delay-proof.md](../verification/e3-testnet-delay-proof.md) | `delay_ledgers = 60`; refused at ledger 6337309, accepted at 6337644 (tx `4ab8dd5f…3d4`) |
 | E4 rotation proof | [deployments/testnet-rotation-proof.json](../../deployments/testnet-rotation-proof.json), [e4-attester-rotation-proof.md](../verification/e4-attester-rotation-proof.md) | Registry v2 with rotation delay 30; propose/approve/apply-before-refused/apply-accepted; rotated-out receipts stop counting; "attestation list full" observed |
@@ -208,8 +232,10 @@ All evidence is in-repository and reproducible offline except the corpus scans
 
 - Contracts: are the quorum, allowlist, admin-exclusion, timelock and delay
   invariants of `registry`, `registry-timelock` and `guarded` correct under the
-  Soroban auth model? Confirm the severity of the G5 defects in section 3.1
-  and the redeploy/migration plan in `v5-registry-hardening.md` §7.
+  Soroban auth model? Also review the G5 hardened crates `registry-hardened`
+  and `guarded-v2` (testnet-deployed 2026-12-31), confirm the severity of any
+  remaining G5 defects in section 3.1, and review the migration notes in
+  `v5-registry-hardening.md` §7.
 - Storage: validate the single instance-storage map growth analysis, write
   amplification and the proposed per-key persistent-storage migration; measure
   rent/entry-size limits on a test network where feasible.
@@ -233,7 +259,7 @@ All evidence is in-repository and reproducible offline except the corpus scans
 | Ecosystem grant / audit credits (e.g. SCF or a similar program) | Check the current round's rules and eligibility on the programme's own site; complete an application from the template in section 5.4; disclose outcome honestly | **Not applied for.** No award exists |
 | Direct paid audit | Request quotes from qualified Soroban/Rust security providers (at least two), record vendor names and amounts only when real, pick scope from section 2 | **Not requested.** No quote exists |
 | Community/volunteer review | Post the audit-readiness pack in developer communities and ask for a review or findings; still not a substitute for a funded audit | **Not started** |
-| Internal fix-first work | Implement G5 hardening (`registry-hardened`, `guarded-v2`) and `syn` AST scanner phases before paying for an audit on code that is planned to change | **PLANNED**, not built |
+| Internal fix-first work | Implement G5 hardening (`registry-hardened`, `guarded-v2`) and `syn` AST scanner phases before paying for an audit on code that is planned to change | G5 hardened contracts **built + testnet-deployed 2026-12-31**; `syn` AST scanner phases remain open |
 
 The owner must fill all `[PLACEHOLDER]` amounts and dates from real quotes or
 programme rules; do not publish estimated costs as facts.
@@ -405,14 +431,15 @@ independently verified; rent and entry-size limits not measured.**
 5. [OWNER] Track each finding as a roadmap item with a verification command;
    do not mark G12 `DONE` until a real audit report and (where applicable)
    fixes exist.
-6. [OWNER] Keep the G5 design items (`registry-hardened`, `guarded-v2`) and
-   scanner `syn` AST pass as PLANNED until code and tests exist; an audit of
-   planned code is not possible.
+6. [OWNER] G5 code and tests now exist (`registry-hardened`, `guarded-v2`,
+   testnet-deployed 2026-12-31); pin the audited commit and include those
+   crates in scope. Keep the scanner `syn` AST pass as PLANNED until shipped;
+   an audit of planned code is not possible.
 
 ## 9. Related documents
 
 - [Threat model and proposed attester runbook](../threat-model.md)
-- [Registry hardening design (PLANNED)](../design/v5-registry-hardening.md)
+- [Registry hardening design](../design/v5-registry-hardening.md) · [v3 testnet deployment evidence](../evidence/testnet-v3.md)
 - [Registry storage growth and rent characterisation](../research/registry-storage-growth.md)
 - [Wasm storage-layout limits](../research/wasm-storage-layout.md)
 - [Scanner AST design and shipped subset](../design/v4-ast-analysis.md)
@@ -420,8 +447,9 @@ independently verified; rent and entry-size limits not measured.**
 - [Field report v5 (current corpus)](../field-reports/real-scans-v5.md)
 - [Field report v4](../field-reports/real-scans-v4.md) · [v3 (frozen release-era)](../field-reports/real-scans-v3.md)
 - [v3 project/policy verification](../verification/v3-project-policy.md) · [v2 verification](../verification/v2-policy-gate.md)
-- [Testnet evidence](../evidence/testnet.md) · [E3 delay proof](../verification/e3-testnet-delay-proof.md) · [E4 rotation proof](../verification/e4-attester-rotation-proof.md)
-- [DoraHacks submission and addenda](../submission.md)
+- [Testnet evidence](../evidence/testnet.md) · [v3 testnet evidence](../evidence/testnet-v3.md) · [E3 delay proof](../verification/e3-testnet-delay-proof.md) · [E4 rotation proof](../verification/e4-attester-rotation-proof.md)
+- [Corpus zero-finding audit](../verification/corpus-zero-finding-audit.md)
+- [DoraHacks submission and addenda](../submission.md) · [confirmed submission record](../verification/dorahacks-submission.md)
 - [Positioning and funding options](../positioning.md)
 - [Pilot onboarding kit](../traction/pilot-onboarding.md)
 - [Feature guide](../FEATURE-GUIDE.md) · [CLI tour](../tour/onboarding.md)

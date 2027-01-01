@@ -417,11 +417,11 @@ the live deploy (verification in `docs/verification/v3-project-policy.md`).
 
 | Feature | What it does | How to use it |
 | --- | --- | --- |
-| Live testnet evidence | Real contract IDs, deploy/attestation/upgrade tx hashes, blocked/forged simulation failures, re-run commands. | `docs/evidence/testnet.md`, `deployments/testnet.json`. |
+| Live testnet evidence | Real contract IDs, deploy/attestation/upgrade tx hashes, blocked/forged simulation failures, re-run commands. Frozen v1 proof: `docs/evidence/testnet.md`, `deployments/testnet.json`. G5 hardened contracts deployed 2026-12-31: `docs/evidence/testnet-v3.md`, `deployments/testnet-v3.json` (`registry-hardened` `CDINC6JF6JAIAAQDXIPTX3XGVSJ7CCFAJLYLVXXKY3XA4JIINWCKL3RM`, `guarded-v2` proof `CBL24H4MXZWOTCRD4D7LLPPMIJOR7PNNQEYULRF4WFUQ63RWINXMKJNC`, active `CBFV3DBEMFUBJ3XGPQKW27GSWKE2ZERNG2H57ODEGZC44WF2GGXA2YAK`). | `docs/evidence/testnet.md`, `deployments/testnet.json`, `docs/evidence/testnet-v3.md`, `deployments/testnet-v3.json`. |
 | Real field scans | Historical `guard 0.1.0` report (2026-12-18): SDF upgradeable example (PASS), OpenZeppelin lazy-v1 (PASS), OpenZeppelin lazy-v1→v2 (one real medium finding), vulnerable control (6 findings). Current `guard 3.0.0` corpus report: see `docs/field-reports/real-scans-v3.md` (real public repos, per-finding TP/FP/UNCLEAR labels, reproducible script). | `docs/field-reports/real-scans-v3.md`, `docs/field-reports/real-scans.md`, `oz-lazy-v1-to-v2.json`. |
 | Verification logs | Windows clean-clone demo, Git Bash demo, sabotage/malformed checks, CI/release evidence, hardening (E1/E2), delay proof (E3), rotation proof (E4), dashboard (E6) — historical v1 records; v2 and v3 records are current. | `docs/verification/README.md` (index); current: `v3-project-policy.md` (§10 has the real CI/release/Pages run IDs), `v2-policy-gate.md`. |
 | Judging evidence map | v1 `v1.0.0-hackathon` snapshot (6 rules, 17 tests); archive banner at the top points to the current v3 evidence. | `docs/judging-evidence.md`. |
-| Submission draft | 2026-12-18 DoraHacks text preserved as the historical record, plus a dated "v3.0.0 addendum (2026-12-25)" ready for the owner to paste into Build 55387 (the agent cannot edit DoraHacks). | `docs/submission.md`, `docs/verification/dorahacks-submission.md`. |
+| Submission record | 2026-12-18 DoraHacks text preserved as the historical record, plus dated v3.0.0 addendum; live Build 55387 video and link fields saved 2027-01-01 while signed in as owner `eleven-smg` (API-confirmed: `demo_video_url` raw `demo-video.mp4`, repo, live site, narrated demo; description untouched). | `docs/submission.md`, `docs/verification/dorahacks-submission.md`, `docs/submission/dorahacks-submission.json`, `docs/submission-dorahacks.png`. |
 | Guided tour | Numbered command-by-command walkthrough with expected output recorded from guard 3.0.0. | `docs/tour/onboarding.md`. |
 
 ## 15. Defaults, limits and things that do not exist
@@ -464,8 +464,14 @@ the live deploy (verification in `docs/verification/v3-project-policy.md`).
   all fixture/policy CLI checks above, dashboard build (13 bundles) and schema
   validation. CI, release and live-site run IDs are recorded in the
   verification doc once those runs complete.
-- Submitted: DoraHacks Build https://dorahacks.io/build/55387 is under review;
-  submission verification is in `docs/verification/dorahacks-submission.md`.
+- Submitted: DoraHacks Build https://dorahacks.io/build/55387 (`review_status: 1`,
+  under review). Video and link fields were saved on 2027-01-01 and confirmed
+  from the public API; evidence in `docs/verification/dorahacks-submission.md`,
+  `docs/submission/dorahacks-submission.json`, `docs/submission-dorahacks.png`.
+- Corpus audit (2026-01-01): the 11 v5 zero-finding pairs were manually
+  audited — 9 true negatives, 2 false negatives (`Kinlock-Org/kinlock-contracts`,
+  `Stellar-Policy-Pay/contracts`); see
+  `docs/verification/corpus-zero-finding-audit.md`.
 - Recorded: an optional narrated 92.1-second demo
   (`docs/media/proofgate-demo-narrated.mp4`) built from real recorded outputs
   with synthetic TTS narration; not a live human-narrated screen recording.

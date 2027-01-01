@@ -1,76 +1,58 @@
-# DoraHacks submission verification (2026-12-31 UTC)
+# DoraHacks Build 55387 submission verification
 
-## Update Required: DoraHacks BUIDL #55387
+## Verified status (2027-01-01 13:15 UTC)
 
-### Current Repository State (verified)
+The DoraHacks Build page was edited while signed in as `eleven-smg` through the
+normal Chrome/browse extension, and the saved values were confirmed from the
+DoraHacks public API and the live build page.
 
-- **Git HEAD commit**: `cab47a7dd914c4695224134a6c4bc94f4b07ec14`
-- **Demo video**: `demo-video.mp4` exists at `/proofgate/demo-video.mp4` (4.1 MB)
-- **Repository URL**: https://github.com/Soro-merge/proofgate
-- **Live Demo URL**: https://soro-merge.github.io/proofgate/
-
-### DoraHacks Build 55387 Status (from page scrape)
-
-- **Build URL**: https://dorahacks.io/build/55387
+- **Build URL**: <https://dorahacks.io/build/55387>
+- **Build ID**: `55387`
 - **Hackathon**: Stellar Hacks: Full Orbit
-- **Account**: eleven-smg
-- **Owner**: u_920200260cf34d (eleven-smg)
-- **Submission date**: 2026-12-19T02:20:27
-- **Last edit**: 2026-12-29T22:29:05
-- **Current page state**: NOT SIGNED IN (shows "Log in" button)
+- **Owner / last editor**: `eleven-smg` (`u_920200260cf34d`, owner ID `362389`)
+- **Public API checked**: `GET https://dorahacks.io/api/v1/hub/buidls/55387?og_image=false`
+  at `2027-01-01T13:15:18.421Z` → HTTP `200`
+- **Review state**: `review_status: 1`; public, not private/deleted/archived
+- **Edit time**: `2027-01-01T13:12:28Z` (`edit_time` Unix `1798809148`)
+- **API `updated_at`**: `2027-01-01T21:12:28` (DoraHacks UTC+8 wall time = `13:12:28Z`)
 
-### Required Updates (per user request)
+### Saved fields (API-observed)
 
-1. **Demo video**: `https://github.com/Soro-merge/proofgate/blob/main/demo-video.mp4`
-2. **Repository**: `https://github.com/Soro-merge/proofgate`
-3. **Live Demo**: `https://soro-merge.github.io/proofgate/`
-4. **Commit reference**: `cab47a7` (current HEAD is newer: cab47a7dd914c4695224134a6c4bc94f4b07ec14)
+| Field | Value |
+| --- | --- |
+| `github_url` | `https://github.com/Soro-merge/proofgate` |
+| `demo_url` (live site) | `https://soro-merge.github.io/proofgate/` |
+| `demo_video_url` | `https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4` |
+| `links` | GitHub repo, historical narrated demo, live site, and the new `demo-video.mp4` raw link |
+| `social_urls` | `https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo-narrated.mp4` |
 
-### Verification Steps Completed
+The edit modal's Video field was added as the fourth link row and filled with the
+raw GitHub URL of the video at the repository root (the file was verified to
+exist, SHA-256 and size available in the repo). DoraHacks' backend recognized it
+as the dedicated video URL: the `PATCH /api/v1/hub/buidls/v2/55387` response and
+the subsequent public GET both return it in `demo_video_url`.
 
-1. ✅ Verified git commit is at least cab47a7
-2. ✅ Verified demo-video.mp4 exists in repository root
-3. ✅ Verified repository URL is correct
-4. ✅ Verified live demo URL is correct
-5. ✅ Confirmed DoraHacks page shows "Log in" (needs authentication to edit)
+### Save evidence
 
-### Blocker
+- **PATCH request**: `https://dorahacks.io/api/v1/hub/buidls/v2/55387`
+- **Started**: `2027-01-01T13:12:28.182Z`
+- **Response**: HTTP `200`, request ID `req_de19b5e7e2164d078ecfecbc010976d1`
+- **PATCH response body**: contained `demo_video_url` set to the raw video URL and four `links` entries.
+- **Subsequent public GET**: repeated 2 minutes later at `13:15:18Z`; same values.
 
-**Cannot complete the DoraHacks page update from this subagent session because:**
+### Evidence files
 
-1. The subagent session cannot log in to DoraHacks programmatically
-2. Login requires GitHub OAuth flow which needs user interaction
-3. The submitter is already signed into GitHub in their Chrome browser
-4. The browse extension tools (`tools.browse.*`) are not accessible from this subagent session
+- `docs/submission/dorahacks-submission.json` — exact API-observed fields, timestamps, save request metadata.
+- `docs/submission-dorahacks.png` — screenshot of the live build page while signed in as `eleven-smg`, showing the Proofgate title, Edit control, new demo video link, GitHub repo, live site, and historical narrated demo link.
 
-### Actions Needed by Owner (eleven-smg)
+### What was not changed
 
-To complete the submission update:
+- The Build description (which includes the 2026-12-29 v3 update) was left as-is; this edit only populated the video/links fields.
+- No new release, tag, deployment, or testnet artifact was created for this submission update.
+- The historical narrated demo link remains in the links list alongside the new `demo-video.mp4` link; both point to files present in the repository.
 
-1. Open https://dorahacks.io/build/55387 in Chrome (already open, has GitHub session)
-2. The page should already be signed in as eleven-smg
-3. Click "Edit" button (likely in top-right corner or appears after login)
-4. Update the fields:
-   - **Demo video**: Paste `https://github.com/Soro-merge/proofgate/blob/main/demo-video.mp4`
-   - **Repository**: Confirm `https://github.com/Soro-merge/proofgate`
-   - **Live Demo**: Confirm `https://soro-merge.github.io/proofgate/`
-   - **Commit**: `cab47a7` (or leave as current HEAD)
-5. Click "Save" or "Update"
-6. Verify confirmation message appears
-7. Take screenshot of the updated page
-8. Save screenshot as `docs/submission-dorahacks.png`
+### Historical context
 
-### Original Submission Details (from 2026-12-18 submission)
-
-See `docs/verification/dorahacks-submission.md` for original submission verification details from the 2026-12-18 initial submission.
-
-### v3.0.0 Addendum (pending owner action)
-
-Since the 2026-12-18 submission, the repository has shipped v3.0.0:
-
-- **Commit**: `82235d9`
-- **Tag/Release**: v3.0.0 (2026-12-24)
-- **Assets**: 12 (guard CLI for Linux/Windows/macOS, 3 prebuilt wasms, SHA256SUMS.txt)
-- **Documentation**: 10 upgrade rules, policy SARIF 2.1.0, Markdown job summaries, Draft-2020-12 JSON schemas
-
-The v3.0.0 addendum should be pasted into Build 55387 by the owner.
+Build 55387 was originally created on `2026-12-19T02:20:27` and submitted for
+Stellar Hacks: Full Orbit. The repository-side submission narrative is in
+[`docs/submission.md`](../submission.md).

@@ -1,6 +1,6 @@
 # Proofgate — DONE / Final evidence
 
-**Date:** 2026-12-31 (Stellar Hacks: Full Orbit submission window)
+**Date:** 2027-01-01 (Stellar Hacks: Full Orbit submission window)
 **Submission:** https://dorahacks.io/build/55387
 **Repository:** https://github.com/Soro-merge/proofgate
 **Live read-only demo:** https://soro-merge.github.io/proofgate/
@@ -13,7 +13,8 @@ Anything not verified is listed under [Honest gaps](#honest-gaps).
 
 | Item | Value |
 | --- | --- |
-| Latest commit | `3fed721` (2026-12-31) |
+| Last code/evidence commit before final docs | `5f14c72` (2027-01-01, corpus zero-finding audit) |
+| Final docs update | HEAD of `main` / `origin/main` (this file + submission evidence + trackers) |
 | Previous release | `v3.0.0` (2026-12-24), tag/release unchanged |
 | Hackathon tag/release | `v1.0.0-hackathon` unchanged |
 | Tool version | `3.0.0` (no new release created) |
@@ -22,17 +23,17 @@ Anything not verified is listed under [Honest gaps](#honest-gaps).
 ## Scorecard state reported by the user
 
 - Ranking: **98.0/100** — idea 23/25, completeness 25/25 (**66/66**), working now 30/30, evidence 20/20.
-- Proofgate remains **#1** on that scorecard.
+- Proofgate remains **#1** on that scorecard. (User-reported; not independently verified in this repository.)
 
-## Tests and verification (real outputs)
+## Tests and verification (real outputs, re-run 2027-01-01)
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| `cargo test --workspace` | **242 passed, 0 failed** (guard 104 tests: 81 unit + 18 CLI + 54 parser_props; contracts 138 = registry 3, timelock 23, guarded 2, guarded-v2 11, registry-hardened 45, candidate 2) | `target` run logs; test binaries listed in workspace |
-| `cargo fmt --all -- --check` | clean | verified 2026-12-31 |
-| `cargo clippy --workspace --all-targets -- -D warnings` | clean | 2026-12-31 run |
-| Doc-link check | 349 links checked / 0 broken across 45 files | `scripts/check-doc-links.py` 2026-12-31 |
-| JSON Schema validation | 8 files / 4 schemas / 0 errors | `scripts/validate-schemas.py` |
+| `cargo test --workspace` | **238 passed, 0 failed** (guard 154 = 81 unit + 19 CLI + 54 parser_props; contracts 84 = registry 3, registry-timelock 23, guarded 2, guarded-v2 11, registry-hardened 45, candidate 0; candidate lib suite reports 0 tests) | fresh full workspace run log (`cargo test --workspace`, exit code 0 for test binaries) |
+| `cargo fmt --all -- --check` | clean (exit 0) | fresh run 2027-01-01 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean (exit 0) | fresh run 2027-01-01 (`Finished dev profile`) |
+| Doc-link check | 372 links checked / 0 broken across 45 files (re-run after this update) | `python scripts/check-doc-links.py` |
+| JSON Schema validation | 8 files / 4 schemas / 0 errors | `python scripts/validate-schemas.py` |
 
 ## Testnet v3 deployment (live, 2026-12-31)
 
@@ -44,13 +45,16 @@ Anything not verified is listed under [Honest gaps](#honest-gaps).
 
 | Event | Transaction hash |
 | --- | --- |
-| Registry deploy | `ba378b5e...` |
-| Guarded deploy | `63d6dbeb...` |
-| Attestation 1 | `04aa1bea...` |
-| Attestation 2 | `37bea2ec...` |
-| Upgrade (quorum + delay) | `32034812...` |
+| Registry deploy | `ba378b5ece18455d81c5e9e5c7fb6d57baecf1fac8df1021498c1aa68436f0e6` |
+| Guarded deploy | `63d6dbeb06358a60149fc59558960ce308aaf1d403c208d1423b1762cca419b0` |
+| Attestation 1 | `04aa1beac70de6003ad5790e21bfd00eb911627f2c2339a7ae5aff47ac69f337` |
+| Attestation 2 | `37bea2ec8eddb1445ce55482db61d3e0cc822410b69800ba6a4b9cb9292e5045` |
+| Upgrade (quorum + delay) | `32034812dad49504b447a39abaae5d342268bf465c84896a034579f5132c86ab` |
 
-See `deployments/testnet-v3.json` and `docs/evidence/testnet-v3.md` for full details.
+See `deployments/testnet-v3.json` and `docs/evidence/testnet-v3.md` for full details
+(attestation ledgers 6538347 / 6538364, quorum ledger 6538364, earliest upgrade
+ledger 6538424, upgrade ledger 6538437, and the superseded first deploy that
+exposed the Soroban re-entry bug).
 
 ## Contract commits (2026-12-31)
 
@@ -71,9 +75,20 @@ Built with `stellar 30.1.0` / `rustc 1.100.1` / `soroban-sdk 29.0.1` for
 `wasm32v1-none`. The v1/v2 prebuilt artifacts in `contracts/prebuilt/` remain
 unchanged; v3 wasms were not deployed to mainnet.
 
+## Corpus zero-finding audit (2026-01-01)
+
+All 11 v5 corpus pairs that produced 0 findings were manually audited against
+their pinned SHAs: **9 true negatives, 2 false negatives, 0 not audited**.
+The two false negatives are `Kinlock-Org/kinlock-contracts` (persisted `Lock`
+struct field `payee_id` changed `BytesN<32>` → `Option<BytesN<32>>` mid-life) and
+`Stellar-Policy-Pay/contracts` (persisted `Policy`/`State` structs gained fields
+inserted mid-struct; no migration). Both are persisted-layout hazards of the
+kind the `DataKey`-only `storage-key-type-changed` rule misses. Details and
+file:line evidence: `docs/verification/corpus-zero-finding-audit.md`.
+
 ## Demo video
 
-- File: [`demo-video.mp4`](demo-video.mp4) (repository root)
+- File: [`demo-video.mp4`](demo-video.mp4) (repository root, 4,116,608 bytes)
 - Created with `C:\Users\Devine\.config\opencode\skills\demo-video\scripts\make_demo.py`
   from `.demo-video-work/storyboard.json` (free Windows SAPI voice `Zira`).
 - Duration: **96.81 s**, **1920×1080**, **30 fps**, **H.264 video + AAC audio**.
@@ -82,38 +97,63 @@ unchanged; v3 wasms were not deployed to mainnet.
 - Scenes 5–9 drive the **live public dashboard** at
   `https://soro-merge.github.io/proofgate/` (search bundles → open the vulnerable fixture bundle).
 
-## DoraHacks Build 55387
+## DoraHacks Build 55387 — confirmed saved (2027-01-01)
 
-- **Build URL**: https://dorahacks.io/build/55387
-- **Demo video**: `https://github.com/Soro-merge/proofgate/blob/main/demo-video.mp4`
-- **Repository**: `https://github.com/Soro-merge/proofgate`
-- **Live Demo**: `https://soro-merge.github.io/proofgate/`
-- **Commit**: `cab47a7` (current HEAD: `8bbef7c` on `origin/main`)
+Verified against the DoraHacks public API
+(`GET https://dorahacks.io/api/v1/hub/buidls/55387?og_image=false`, HTTP `200`,
+`2027-01-01T13:15:18.421Z`) and the live build page while signed in as
+`eleven-smg` (owner ID `362389`).
 
-**UPDATE REQUIRED**: The DoraHacks page `demo_video_url` field is currently `None`. 
-Owner (eleven-smg) must log in to https://dorahacks.io/build/55387 and update:
-1. Demo video URL to `https://github.com/Soro-merge/proofgate/blob/main/demo-video.mp4`
-2. Live URL to `https://soro-merge.github.io/proofgate/`
-3. Repository URL to `https://github.com/Soro-merge/proofgate`
-4. Upload screenshot as `docs/submission-dorahacks.png`
+| Field | Saved value |
+| --- | --- |
+| `github_url` | `https://github.com/Soro-merge/proofgate` |
+| `demo_url` (live site) | `https://soro-merge.github.io/proofgate/` |
+| `demo_video_url` | `https://raw.githubusercontent.com/Soro-merge/proofgate/main/demo-video.mp4` |
+| `links` | GitHub repo; historical narrated demo (`docs/media/proofgate-demo-narrated.mp4` blob); live site; raw `demo-video.mp4` |
+| `social_urls` | `https://github.com/Soro-merge/proofgate/blob/main/docs/media/proofgate-demo-narrated.mp4` |
+| `review_status` | `1` (public, not private/deleted/archived; under review) |
+| `last_editor` | `eleven-smg` |
+| `edit_time` | `2027-01-01T13:12:28Z` (Unix `1798809148`) |
+
+- **Save request**: `PATCH https://dorahacks.io/api/v1/hub/buidls/v2/55387`,
+  started `2027-01-01T13:12:28.182Z`, HTTP `200`, request ID
+  `req_de19b5e7e2164d078ecfecbc010976d1`; PATCH response and subsequent public
+  GET both return the raw URL in `demo_video_url`.
+- The raw URL is used because DoraHacks classifies `github.com` links as Git
+  links (even when the path ends in `.mp4`); the `raw.githubusercontent.com`
+  URL is classified as video and populates the dedicated `demo_video_url` field.
+- **Evidence files**: `docs/verification/dorahacks-submission.md`,
+  `docs/submission/dorahacks-submission.json`, `docs/submission-dorahacks.png`
+  (live page screenshot taken 2027-01-01T13:14:40Z).
+- **Not changed**: the Build description was left as-is (it still holds the
+  2026-12-29 v3 update snapshot); no new release, tag, deployment or testnet
+  artifact was created for this submission update.
 
 ## Honest gaps
 
-1. **DoraHacks page not updated with final video link/commit** — Chrome session for
-   DoraHacks is signed out (`Log in` visible); no credentials were entered or guessed.
-   The earlier saved description and old video link remain live. Manual step needed:
-   sign in at https://dorahacks.io/build/55387 and update fields.
-2. **Scanner AST/parse recovery not fully integrated** — the planned `syn`-based
-   parser upgrade was removed due to unused code warnings. The scanner remains the
-   heuristic 10-rule v3 scanner.
-3. **11 zero-finding corpus pairs** were not manually audited for false negatives.
+1. **DoraHacks Build description not refreshed** — the description still
+   contains the 2026-12-29 v3 snapshot (169-test count and "11 zero-finding
+   pairs not audited"). Only the video and link fields were updated on
+   2027-01-01. The page is under review (`review_status: 1`), no outcome yet.
+2. **Scanner AST / parse recovery not shipped** — the scanner remains the
+   heuristic 10-rule v3 scanner. Unwired path-sensitive auth code was removed
+   in `87815ca` (no dead code left behind); `syn` AST extraction and enum
+   parsing remain partially used, but there is no per-file parse recovery and
+   malformed source still exits `2` with `guard: error: ...`.
+3. **Corpus false negatives not fixed** — the zero-finding audit found 2 false
+   negatives among 11 pairs (`Kinlock-Org/kinlock-contracts`,
+   `Stellar-Policy-Pay/contracts`); the `DataKey`-only storage rule is
+   unchanged.
 4. **No mainnet deployment** — v3 wasms deployed to testnet only.
-5. **No third-party security audit and no external traction** (0 stars, 0 forks,
-   123 package downloads, no pilot users). G6/G12 docs are readiness packs.
+5. **No third-party security audit and no external traction** (0 stars,
+   0 forks, 123 package downloads, no pilot users). G6/G12 docs are readiness
+   packs; the user-reported hackathon scorecard above is not an external audit.
 
 ## Project status
 
-- **ORBIT_PROJECT_COMPLETE**: Ready for final review
-- Git tree: clean (no dirty files)
-- All tests passing
-- All verification evidence committed
+- Repository: all intended changes committed and pushed to `origin/main`.
+- Verification: 238 workspace tests passed, fmt/clippy clean, doc links 0
+  broken, schemas 0 errors (all re-run 2027-01-01).
+- Submission: DoraHacks Build 55387 video + links confirmed saved via API and
+  live page (screenshot committed).
+- Trackers: `STATE.json`, `QUEUE.json`, `PROGRESS.md` at repository root.
