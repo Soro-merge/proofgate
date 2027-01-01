@@ -451,16 +451,14 @@ the live deploy (verification in `docs/verification/v3-project-policy.md`).
   native runner labels and their Mach-O CPU types were checked (`x86_64` vs
   `arm64`), but the binaries were not executed on macOS hardware here.
 - Not re-run in the 2026-12-31 verification session (marked **unverified
-  here**): `guard attest --broadcast` on-chain publication and live
-  `stellar contract invoke` calls — both need the Stellar CLI plus a funded
-  testnet identity, which were not exercised in this session; the on-chain
-  contract IDs, transaction hashes and blocked-upgrade proof remain the
-  recorded testnet evidence in `docs/evidence/testnet.md` and
-  `deployments/testnet.json` (not re-fetched on-chain here). The on-chain
-  contracts and prebuilt wasms in this repo are the frozen v1/v2 artifacts;
-  the G5 hardened contracts (`contracts/registry-hardened`,
-  `contracts/guarded-v2`) are compiled/unit-tested only and **not deployed**
-  (see `DONE.md`).
+  here**): `guard attest --broadcast` on-chain publication. The frozen v1/v2
+  on-chain evidence remains `docs/evidence/testnet.md` and
+  `deployments/testnet.json`. The G5 hardened contracts
+  (`contracts/registry-hardened`, `contracts/guarded-v2`) were deployed to
+  Stellar testnet on 2026-12-31 with real transaction hashes recorded in
+  `deployments/testnet-v3.json` and `docs/evidence/testnet-v3.md`; that
+  deployment includes live `stellar contract invoke` calls (quorum, delay gate,
+  and upgrade). No mainnet deployment and no third-party audit exist yet.
 - Verified by real runs on 2026-12-24 (details in
   `docs/verification/v3-project-policy.md`): local 70 tests, fmt/clippy clean,
   all fixture/policy CLI checks above, dashboard build (13 bundles) and schema
