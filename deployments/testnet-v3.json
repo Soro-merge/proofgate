@@ -1,0 +1,67 @@
+{
+  "network": "testnet",
+  "recorded_utc": "2026-12-31T11:17:27Z",
+  "status": "live upgrade-gate proof complete",
+  "registry_contract_id": "CDINC6JF6JAIAAQDXIPTX3XGVSJ7CCFAJLYLVXXKY3XA4JIINWCKL3RM",
+  "registry_wasm_hash": "dcf9d98cb2515b9debbc9e3e2183130257683d13f872416367b25c7b83dcc7c2",
+  "registry_upload_tx": "e0e08050ebaf71eb8df77343e2aac06eb4ff7c1208143041ce4f79ea50b0b7de",
+  "registry_deploy_tx": "ba378b5ece18455d81c5e9e5c7fb6d57baecf1fac8df1021498c1aa68436f0e6",
+  "guarded_contract_id": "CBL24H4MXZWOTCRD4D7LLPPMIJOR7PNNQEYULRF4WFUQ63RWINXMKJNC",
+  "guarded_contract_note": "Proof contract: upgraded to the frozen candidate wasm by tx 32034812... after the live quorum + 60-ledger delay proof.",
+  "guarded_active_contract_id": "CBFV3DBEMFUBJ3XGPQKW27GSWKE2ZERNG2H57ODEGZC44WF2GGXA2YAK",
+  "guarded_active_deploy_tx": "5d16a16e27839b0cb3b3d4acd8a3c3a2fc2ed41cb2d74df79628d107a3f9c3fd",
+  "guarded_wasm_hash": "1e97cd38c06f9dc4b76e4592ad692d8dc4022516a1735c3b6947efaa1271a33d",
+  "guarded_upload_tx": "f03cfa2d3fb6ffb53c8356ac99218ad9b1a2ec8d76a7340a264857f5b0aaa694",
+  "guarded_deploy_tx": "63d6dbeb06358a60149fc59558960ce308aaf1d403c208d1423b1762cca419b0",
+  "guarded_admin_id": "GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5",
+  "attesters": [
+    "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+    "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+    "GD66LCANUD4H4H73EHDCBKPJQRQV5DWTGUTXRJ6QIKX2DDXQIBUYRQ46"
+  ],
+  "guardians": [
+    "GA5ORTHFM6ZYTJ5YGNH3OVZJZT5SU3GFZIODG3G4GHJDYUH2PNOFIXP5",
+    "GAEWJDO3ZVMCUG643JTJIHJ45XYWMJZCFZC34I2TDX3AX6MDIEGO6TDD",
+    "GB4WG6ESPZQF2WOBHQ4QT6UKL4LL4CR4ABMV3XEUAXYHHH2B6B5ZLXUE"
+  ],
+  "rotation_delay_ledgers": 30,
+  "delay_ledgers": 60,
+  "min_quorum": 2,
+  "target_wasm_hash": "69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51",
+  "unattested_upgrade": {
+    "submitted": false,
+    "error": "WasmVm InvalidAction: VM call trapped: UnreachableCodeReached, upgrade",
+    "note": "Rejected in simulation on 2026-12-31; no transaction exists for the unattested attempt."
+  },
+  "attestation_txs": [
+    {
+      "tx": "04aa1beac70de6003ad5790e21bfd00eb911627f2c2339a7ae5aff47ac69f337",
+      "ledger": 6538347,
+      "attester": "GAM5KRXVCNF26P5LHISEJ5KR5RKJ435FXJA2DMYN2T5XWNDQPWBI5ITV",
+      "resulting_count": 1
+    },
+    {
+      "tx": "37bea2ec8eddb1445ce55482db61d3e0cc822410b69800ba6a4b9cb9292e5045",
+      "ledger": 6538364,
+      "attester": "GCCJHIUIZHHHMIFDFZZSAGHOFLC2BBTWAH5Q6ZXT72Q5HM3MTS2DTTF7",
+      "resulting_count": 2
+    }
+  ],
+  "quorum_ledger": 6538364,
+  "earliest_upgrade_ledger": 6538424,
+  "gate_check_tx": "e5b7eef62a3a0c6f985840a818c6939a6bcbf385ac218a4bab036926fb575033",
+  "gate_check_result": [true, 6538364],
+  "allowed_upgrade_tx": "32034812dad49504b447a39abaae5d342268bf465c84896a034579f5132c86ab",
+  "allowed_upgrade_ledger": 6538437,
+  "superseded_first_deploy": {
+    "reason": "Live test exposed Soroban contract re-entry: guarded-v2.upgrade called registry.upgrade_allowed_bound, which called guarded-v2.admin() while guarded-v2 was executing.",
+    "registry_contract_id": "CBB4BCRYVRAYHFHKH6AY6SKIDWAWNFMG45FB3K557NBXRZZ3R5IAC2US",
+    "registry_wasm_hash": "bbe821948b2fadba3184caf4e3ca73d90b1fb7af83f0ce70f8b415c87c9847f4",
+    "registry_upload_tx": "1c9a75316b2cc04def3a04ff8f91abdf838cc7b93ef4bd7bf81917b7b451f6be",
+    "registry_deploy_tx": "646a202f6d945297f27b2933f4d6168c35ff4bd98afa7bf2943723e94679874f",
+    "guarded_contract_id": "CCR6ZQR6CWS6QU4R5DMIDACOUBUAWIYSND2DDALDVB22MVJARWQMR7IR",
+    "guarded_wasm_hash": "76f5a6816ceeefcad2a6307db3f112f2ff5be2f04a0def88af15150042521a98",
+    "guarded_upload_tx": "58c11e1d519d9484eeebbd6752297c5efc39a51756e614718c2b113a9e371995",
+    "guarded_deploy_tx": "f78db8230338c833d6b83ce4ebb4d0fdf94fd8049c22aea27e607a154db73390"
+  }
+}

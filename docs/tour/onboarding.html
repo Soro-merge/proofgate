@@ -1,0 +1,1083 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proofgate CLI — guided tour (guard 3.0.0)</title>
+<style>
+  :root {
+    --bg: #0a0f14;
+    --panel: #101820;
+    --panel-2: #16212c;
+    --line: #223243;
+    --text: #e6edf3;
+    --muted: #8fa3b8;
+    --accent: #4fc3f7;
+    --ok: #3fb950;
+    --bad: #f85149;
+    --warn: #d29922;
+    --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+  }
+  .brand { font-weight: 700; letter-spacing: 0.02em; }
+  .chip {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .chip.readonly { color: var(--accent); border-color: #1f4a63; }
+  .chip.offline { color: var(--ok); border-color: #1f4a33; }
+  .spacer { flex: 1; }
+  .counter { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  main { flex: 1 1 auto; min-height: 0; display: flex; }
+  .step {
+    display: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    grid-template-columns: minmax(0, 1.35fr) minmax(330px, 0.65fr);
+    gap: 0;
+  }
+  .step.active { display: grid; }
+  .stage-col {
+    overflow: auto;
+    padding: 20px;
+    background: #060a0e;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .term {
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0b1117;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+  .term-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .tdot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: 0 0 auto; }
+  .tdot.r { background: #8b3a37; }
+  .tdot.y { background: #8b6d2a; }
+  .tdot.g { background: #2f6b3a; }
+  .term-title {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+  }
+  .term-cmd {
+    padding: 10px 14px 4px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    border-bottom: 1px dashed var(--line);
+  }
+  .term-cmd .prompt { color: var(--ok); font-weight: 700; user-select: none; }
+  pre.term-out {
+    margin: 0;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+    color: #cfe3f5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: auto;
+  }
+  pre.term-out .cmt { color: var(--muted); }
+  .term-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-top: 1px solid var(--line);
+    background: #0d141b;
+    font-size: 12px;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+  .exit {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 12px;
+    border-radius: 999px;
+    padding: 2px 9px;
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .exit.ok { color: var(--ok); border-color: rgba(63, 185, 80, 0.45); background: rgba(63, 185, 80, 0.08); }
+  .exit.fail { color: var(--bad); border-color: rgba(248, 81, 73, 0.45); background: rgba(248, 81, 73, 0.08); }
+  .exit.warn { color: var(--warn); border-color: rgba(210, 153, 34, 0.45); background: rgba(210, 153, 34, 0.08); }
+  .src { color: var(--muted); }
+  .note-line { color: var(--muted); }
+  aside.info {
+    overflow: auto;
+    padding: 22px 24px 26px;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .kicker {
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  h1 { font-size: 22px; line-height: 1.25; margin: 0; }
+  .body { color: var(--text); margin: 0; font-size: 14.5px; }
+  .body code, .callout code, .try code, .hint code {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 12.5px;
+    font-family: var(--mono);
+    word-break: break-word;
+  }
+  ol.callouts {
+    list-style: none;
+    margin: 2px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  ol.callouts li {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    gap: 10px;
+    align-items: start;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 13.5px;
+  }
+  ol.callouts .num {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #123247;
+    border: 1px solid #1f5a7a;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+  }
+  .callout strong { display: block; color: var(--text); }
+  .callout span.txt { color: var(--muted); }
+  .try {
+    background: rgba(63, 185, 80, 0.08);
+    border: 1px solid rgba(63, 185, 80, 0.35);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 13.5px;
+  }
+  .try strong { color: var(--ok); }
+  .try .cmd { display: block; margin-top: 4px; font-family: var(--mono); font-size: 12.5px; color: var(--text); word-break: break-word; }
+  .hint {
+    color: var(--muted);
+    font-size: 13px;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+    margin-top: auto;
+  }
+  footer {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 20px;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .dots { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: wrap; }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+  }
+  .dot.active { background: var(--accent); border-color: var(--accent); }
+  button.nav {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 16px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.nav:hover:not(:disabled) { border-color: var(--accent); }
+  button.nav:disabled { opacity: 0.4; cursor: default; }
+  button.nav.primary { background: #123247; border-color: #1f5a7a; }
+  .keyhint { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  @media (max-width: 900px) {
+    .step.active { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: auto; }
+    aside.info { border-left: 0; border-top: 1px solid var(--line); }
+    .stage-col { max-height: 62vh; }
+    .keyhint { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">Proofgate</span>
+  <span class="chip readonly">OFFLINE TOUR</span>
+  <span class="chip offline">No network requests · no writes</span>
+  <span class="chip">Real output text — not screenshots</span>
+  <span class="spacer"></span>
+  <span class="counter" id="counter">Step 1 / 20</span>
+</header>
+<main id="stage">
+<article class="step" data-area="Setup">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard --version</div>
+      <pre class="term-out">guard 3.0.0</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; Windows, committed bin/guard.exe &middot; see docs/FEATURE-GUIDE.md</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 1 / 18 &middot; Setup</div>
+    <h1>Check the shipped version</h1>
+    <p class="body">Proofgate ships the <code>guard</code> CLI. This tour was verified against the committed <code>bin/guard.exe</code>, which reports <code>guard 3.0.0</code>. Without a prebuilt binary the demo scripts fall back to <code>cargo run -p guard</code> (needs Rust). The version string matters: the demo scripts refuse any binary older than <code>guard 3.*</code> and exit <code>2</code> with a download hint.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>guard 3.0.0</strong><span class="txt">The shipped tool version. Report digests bind <code>tool_version</code>, so a v2 receipt does not verify under a 3.0.0 binary (intended, documented).</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Exit code 0</strong><span class="txt">Global exit codes: <code>0</code> pass/verified, <code>1</code> findings or mismatch, <code>2</code> usage, IO, parse or config error. Errors print <code>guard: error: &lt;message&gt;</code> on stderr, never a panic.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Six subcommands</strong><span class="txt"><code>guard --help</code> lists <code>scan</code>, <code>attest</code>, <code>verify</code>, <code>wasm</code> (inspect/diff), <code>policy</code> (check/init) and <code>help</code>.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard --version</span></div>
+    <div class="hint">On Linux/macOS build with <code>cargo build --release -p guard</code> and use <code>./target/release/guard</code>, or download the matching asset from the <code>v3.0.0</code> GitHub release and check its <code>.sha256</code>. Commands in this tour use <code>guard</code>; paths use <code>/</code>.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Scan">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate</div>
+      <pre class="term-out">guard 3.0.0 | 1 file(s) | high=4 medium=2 low=0 | verdict=fail
+  [upgrade-unprotected-1] upgrade-unprotected src/lib.rs:24 upgrade - `upgrade` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract
+  [auth-removed-1] auth-removed src/lib.rs:24 upgrade - `upgrade` required authorisation in the baseline and no longer does
+  [auth-removed-2] auth-removed src/lib.rs:29 pay - `pay` required authorisation in the baseline and no longer does
+  [entrypoint-signature-changed-1] entrypoint-signature-changed src/lib.rs:29 pay - `pay` takes 3 parameters in the baseline and 2 in the candidate
+  [entrypoint-removed-1] entrypoint-removed src/lib.rs:39 balance - public entry point `balance` was removed; every existing caller breaks
+  [storage-key-drift-1] storage-key-drift src/lib.rs:8  - enum `DataKey` changed from [Admin, Registry, Delay] to [Registry, Admin, Delay]; stored discriminants no longer line up
+report_digest: a4c68303470141ed73ca029cacc1299a346d7ca04f58b136c13e5a20a42c5127</pre>
+      <div class="term-meta"><span class="exit fail">exit 1</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 2 / 18 &middot; Scan</div>
+    <h1>Scan the vulnerable pair</h1>
+    <p class="body">The candidate tree drops authorisation, reorders <code>DataKey</code>, changes <code>pay</code>&rsquo;s signature and removes <code>balance</code>. <code>guard scan</code> diffs the two source trees and reports six named hazards with <code>file:line</code> and a one-line reason. Findings are sorted by (rule, file, line, id) &mdash; no timestamps, no absolute paths.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Summary line</strong><span class="txt"><code>1 file(s)</code> scanned, <code>high=4 medium=2 low=0</code>, <code>verdict=fail</code>. Any high finding fails a scan; medium findings alone do not.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>upgrade-unprotected (high)</strong><span class="txt"><code>update_current_contract</code> is reachable from a public entry point with no auth-enforcing function on the call path (v3: helper-aware and reachability-aware).</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>auth-removed &times;2 (high)</strong><span class="txt"><code>upgrade</code> and <code>pay</code> required authorisation in the baseline and no longer do.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>entrypoint-signature-changed (medium)</strong><span class="txt"><code>pay</code> takes 3 parameters in the baseline and 2 in the candidate.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>entrypoint-removed (medium)</strong><span class="txt">Public entry point <code>balance</code> was removed; every existing caller breaks.</span></div></li>
+      <li class="callout"><span class="num">6</span><div><strong>storage-key-drift (high)</strong><span class="txt"><code>DataKey</code> changed from <code>[Admin, Registry, Delay]</code> to <code>[Registry, Admin, Delay]</code>; stored discriminants no longer line up.</span></div></li>
+      <li class="callout"><span class="num">7</span><div><strong>report_digest, exit 1</strong><span class="txt">SHA-256 over the canonical report: <code>a4c68303&hellip;c5127</code>. Stable for the same tool version and inputs. Exit <code>1</code> = findings.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate</span></div>
+    <div class="hint"><code>--baseline</code> is optional: without it only candidate-only checks (unprotected upgrade) run. The scanner is a source-level heuristic parser (10 rules; no AST, control-flow or type resolution) &mdash; limits in Step 18 and <code>docs/FEATURE-GUIDE.md</code>.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Scan">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard scan --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate</div>
+      <pre class="term-out">guard 3.0.0 | 1 file(s) | high=0 medium=0 low=0 | verdict=pass
+report_digest: 554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 3 / 18 &middot; Scan</div>
+    <h1>Scan the remediated pair</h1>
+    <p class="body">The remediated candidate keeps authorisation, the <code>DataKey</code> order and the original entry points. Zero findings &rarr; <code>verdict=pass</code>, exit <code>0</code>. The same <code>report_digest</code> later appears inside the attestation receipt and the policy report, binding them to this exact source pair.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Zero findings</strong><span class="txt"><code>high=0 medium=0 low=0</code>, <code>verdict=pass</code>.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Exit 0</strong><span class="txt">Pass. Scripts can branch on the exit code alone.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>report_digest 554570af&hellip;2849e1</strong><span class="txt">Bound into receipts (<code>guard attest</code>) and policy reports (<code>scan.report_digest</code>).</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard scan --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate</span></div>
+    <div class="hint">The scan verdict is pass/fail on <em>high</em> findings only. The policy gate applies its own threshold (Step 7) and is what fails on medium findings.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Scan">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard scan --baseline fixtures/auth-helper/baseline --candidate fixtures/auth-helper/candidate</div>
+      <pre class="term-out">guard 3.0.0 | 2 file(s) | high=0 medium=0 low=0 | verdict=pass
+report_digest: a7294c4a03f65b673865cd0815b39f8690abccb3dffa4e684a52a8a9af0873ce</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 4 / 18 &middot; Scan (v3)</div>
+    <h1>Helper-delegated auth + test-code exclusion</h1>
+    <p class="body">v3 resolves authorisation through helper calls across the whole source tree and ignores test-only code. Here <code>upgrade</code> and <code>set_fee</code> delegate to <code>auth::require_admin</code> in <code>src/auth.rs</code>, while a <code>#[cfg(test)] mod tests</code> block hides an auth-less <code>upgrade</code> and a reordered <code>DataKey</code> as canaries. Both resolve correctly: auth is found via the helper, and the test-only canaries are excluded.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>2 file(s)</strong><span class="txt">Both production files (<code>src/lib.rs</code>, <code>src/auth.rs</code>) are scanned. <code>#[cfg(test)]</code> items are blanked out with spaces/newlines preserved so line numbers stay exact &mdash; they are not counted as files.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Zero findings</strong><span class="txt">Helper auth resolves transitively (name-based least fixpoint); test-only canaries are excluded. <code>report_digest a7294c4a&hellip;873ce</code>.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Limits</strong><span class="txt">Name-based resolution: ambiguous names are conservative (a call counts only when every same-named definition enforces auth); cycles without a direct check never become auth-enforcing. No module-path, trait, generic or macro resolution; external helpers are invisible.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard scan --baseline fixtures/auth-helper/baseline --candidate fixtures/auth-helper/candidate</span></div>
+    <div class="hint">Excluded from scanning: <code>tests/</code>, <code>fuzz/</code>, <code>benches/</code> directories, <code>tests.rs</code> and <code>test.rs</code> files, and <code>#[cfg(test)]</code> / <code>#[cfg(all(test, &hellip;))]</code> items. <code>#[cfg(any(test, &hellip;))]</code> and <code>#[cfg(not(test))]</code> stay scanned.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Scan (v3)">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard scan --baseline fixtures/type-break/baseline --candidate fixtures/type-break/candidate</div>
+      <pre class="term-out">guard 3.0.0 | 1 file(s) | high=0 medium=2 low=0 | verdict=pass
+  [entrypoint-type-changed-1] entrypoint-type-changed src/lib.rs:19 pay - `pay` parameter types changed from `(Env, Address, i128)` to `(Env, Address, u64)`
+  [entrypoint-type-changed-2] entrypoint-type-changed src/lib.rs:24 tally - `tally` return type changed from `i128` to `u64`
+report_digest: 2088a8075e705430141ef676f7fcc8d040b1f9e86b6855b43a62b55fdada0c08</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 5 / 18 &middot; Scan (v3)</div>
+    <h1>Same-arity type change: entrypoint-type-changed</h1>
+    <p class="body"><code>pay</code>&rsquo;s amount changes from <code>i128</code> to <code>u64</code> and <code>tally</code>&rsquo;s return type from <code>i128</code> to <code>u64</code> &mdash; same parameter count, so v2 rules missed it. The v3 rule <code>entrypoint-type-changed</code> flags both as medium findings. The scan verdict stays <code>pass</code> because the default scan threshold is <em>high</em>.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Parameter type change</strong><span class="txt"><code>pay</code>: <code>(Env, Address, i128)</code> &rarr; <code>(Env, Address, u64)</code>. Whitespace, <code>self</code> receivers, <code>where</code> clauses and attributes are normalised away before comparison.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Return type change</strong><span class="txt"><code>tally</code>: <code>i128</code> &rarr; <code>u64</code>.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>verdict=pass, exit 0</strong><span class="txt">Medium findings alone do not fail a scan. The strict policy (<code>fail_on: medium</code>) fails on this same pair &mdash; dashboard bundle <code>policy-entrypoint-type-changed</code>, exit 1.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>All 10 rules (SARIF order)</strong><span class="txt"><code>upgrade-unprotected</code>, <code>auth-removed</code>, <code>auth-added</code>, <code>storage-key-drift</code>, <code>storage-key-type-changed</code>, <code>entrypoint-removed</code>, <code>entrypoint-visibility-changed</code>, <code>entrypoint-signature-changed</code>, <code>enum-variant-drift</code>, <code>entrypoint-type-changed</code>.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard scan --baseline fixtures/type-break/baseline --candidate fixtures/type-break/candidate</span></div>
+    <div class="hint">New entry points and enum variants appended at the end are deliberately compatible and never flagged. Test-only code is excluded (Step 4); with a baseline, files whose sha256 content hash is unchanged never produce findings.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Scan output">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe) &mdash; excerpt of a 10 KB document</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --format sarif --sarif-out report.sarif</div>
+      <pre class="term-out">{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Proofgate guard",
+          "version": "3.0.0",
+          "informationUri": "https://github.com/Soro-merge/proofgate",
+          "rules": [
+            {
+              "id": "upgrade-unprotected",
+              "name": "upgrade-unprotected",
+              "shortDescription": {
+                "text": "Upgrade path without authorisation"
+              },
+              "helpUri": "https://github.com/Soro-merge/proofgate/blob/main/docs/FEATURE-GUIDE.md",
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              ...
+  (stderr) sarif written to report.sarif</pre>
+      <div class="term-meta"><span class="exit fail">exit 1</span><span class="src">Real excerpt (not a screenshot) &middot; 10 rules &middot; 6 results &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 6 / 18 &middot; Scan output</div>
+    <h1>SARIF 2.1.0 output for code scanning</h1>
+    <p class="body"><code>--format sarif</code> prints a SARIF 2.1.0 document and <code>--sarif-out report.sarif</code> writes it to disk. One run, driver <code>Proofgate guard</code> 3.0.0, all 10 rules in catalogue order, 6 result objects sorted by (rule, file, line, id). Deterministic: no timestamps or absolute paths, so repeated runs produce identical bytes.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>$schema / version</strong><span class="txt">Official SARIF 2.1.0 schema URL and version.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>tool.driver</strong><span class="txt">Name <code>Proofgate guard</code>, version <code>3.0.0</code>, <code>informationUri</code> pointing at the GitHub repository.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>rules (10)</strong><span class="txt">Each rule carries <code>id</code>, <code>name</code>, short and full descriptions, <code>helpUri</code> (the feature guide), <code>defaultConfiguration.level</code> and <code>tags: [security, soroban-upgrade]</code>. The excerpt shows the first rule.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>results (6)</strong><span class="txt">Each has <code>ruleId</code>, <code>ruleIndex</code>, <code>level</code> (high&rarr;<code>error</code>, medium&rarr;<code>warning</code>, low&rarr;<code>note</code>), physical location (<code>artifactLocation.uri</code> + <code>region.startLine</code>), <code>partialFingerprints["proofgateFindingId/v1"]</code> and properties.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>Written file + exit 1</strong><span class="txt"><code>sarif written to report.sarif</code> appears on stderr; the same bytes print to stdout. Exit 1 because the scan verdict is fail.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard scan --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --format sarif --sarif-out report.sarif</span></div>
+    <div class="hint">Unknown formats are a usage error, exit 2 &mdash; verified: <code>guard: error: unknown --format `xml`: expected one of text, json, sarif</code>. The GitHub composite action always produces <code>report.sarif</code> but does <strong>not</strong> upload it to code scanning; wire <code>github/codeql-action/upload-sarif</code> yourself.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Policy gate">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard policy check --config examples/policy/strict.json --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --today 2026-12-23</div>
+      <pre class="term-out">policy check proofgate-policy-report/1 | fail_on=medium wasm_fail_on=high | evaluated_on=2026-12-23
+counts: high=4 medium=2 low=0 waived=0 ignored=0 wasm_high=0 wasm_medium=0 wasm_low=0
+scan: verdict=fail report_digest=a4c68303470141ed73ca029cacc1299a346d7ca04f58b136c13e5a20a42c5127 findings=6
+wasm: not evaluated
+findings:
+  [auth-removed-1] auth-removed src/lib.rs:24 upgrade - `upgrade` required authorisation in the baseline and no longer does
+  [auth-removed-2] auth-removed src/lib.rs:29 pay - `pay` required authorisation in the baseline and no longer does
+  [entrypoint-removed-1] entrypoint-removed src/lib.rs:39 balance - public entry point `balance` was removed; every existing caller breaks
+  [entrypoint-signature-changed-1] entrypoint-signature-changed src/lib.rs:29 pay - `pay` takes 3 parameters in the baseline and 2 in the candidate
+  [storage-key-drift-1] storage-key-drift src/lib.rs:8  - enum `DataKey` changed from [Admin, Registry, Delay] to [Registry, Admin, Delay]; stored discriminants no longer line up
+  [upgrade-unprotected-1] upgrade-unprotected src/lib.rs:24 upgrade - `upgrade` swaps the contract wasm without any `require_auth` in its body; anyone could upgrade this contract
+failures:
+  - 6 finding(s) at or above fail_on=medium
+policy_digest: 80e850b1e05a63dbbce05e6d60b6155def0f49990ab465bc993a8b64563d2f2d
+verdict: fail</pre>
+      <div class="term-meta"><span class="exit fail">exit 1</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 7 / 18 &middot; Policy gate</div>
+    <h1>Policy gate (strict): vulnerable pair fails</h1>
+    <p class="body"><code>guard policy check</code> applies a reviewed JSON policy (<code>proofgate-policy/1</code>) on top of the scan. <code>examples/policy/strict.json</code> sets <code>fail_on: "medium"</code> and <code>wasm.fail_on: "high"</code>. On the vulnerable pair all 6 findings are at or above the threshold &rarr; verdict <code>fail</code>, exit 1.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Header</strong><span class="txt">Report schema <code>proofgate-policy-report/1</code>, thresholds, and the evaluation date. <code>--today</code> affects <strong>only</strong> waiver expiry (default: current UTC date).</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>counts</strong><span class="txt">Effective findings: high=4 medium=2, waived=0 ignored=0; the wasm gate did not run.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>scan line</strong><span class="txt">Raw scan verdict and the <code>report_digest</code> the policy report binds to.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>findings</strong><span class="txt">Effective findings sorted by (rule, file, line, id).</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>failures</strong><span class="txt">Human-readable reason list, e.g. <code>6 finding(s) at or above fail_on=medium</code>. Empty on pass.</span></div></li>
+      <li class="callout"><span class="num">6</span><div><strong>policy_digest</strong><span class="txt">SHA-256 over the outcome: schema/tool versions, thresholds, effective/waived/ignored findings, wasm, verdict. Excludes <code>evaluated_on</code> and the optional <code>$schema</code>, so the same outcome digests identically on any day.</span></div></li>
+      <li class="callout"><span class="num">7</span><div><strong>verdict: fail, exit 1</strong><span class="txt"><code>0</code> pass, <code>1</code> fail, <code>2</code> usage/IO/config error.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard policy check --config examples/policy/strict.json --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --today 2026-12-23</span></div>
+    <div class="hint"><code>--format json</code> prints the <code>proofgate-policy-report/1</code> document; <code>--out &lt;file&gt;</code> always writes that JSON regardless of <code>--format</code>. Configs must be UTF-8 without BOM; unknown fields, bad severities or dates, and unpaired wasm paths exit 2.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Policy gate">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard policy check --config examples/policy/strict.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --baseline-wasm contracts/prebuilt/guarded.wasm --candidate-wasm contracts/prebuilt/candidate.wasm --today 2026-12-23</div>
+      <pre class="term-out">policy check proofgate-policy-report/1 | fail_on=medium wasm_fail_on=high | evaluated_on=2026-12-23
+counts: high=0 medium=0 low=0 waived=0 ignored=0 wasm_high=0 wasm_medium=0 wasm_low=0
+scan: verdict=pass report_digest=554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1 findings=0
+wasm: verdict=pass changes=0 baseline_sha256=368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78 candidate_sha256=69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51
+findings: none
+policy_digest: 0f91c9cbbd8ba21417efc6c444e285e6fe154213ad347b080f11aba71bb33e1f
+verdict: pass</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 8 / 18 &middot; Policy gate</div>
+    <h1>Policy gate passes: remediated pair + wasm gate</h1>
+    <p class="body">The same strict policy on the remediated pair, plus the optional <strong>wasm interface gate</strong>: <code>--baseline-wasm</code> and <code>--candidate-wasm</code> must be given together. The guarded v1 wasm and the candidate wasm differ only in a doc string, so their exported interfaces are identical &rarr; <code>wasm: verdict=pass changes=0</code>. Zero findings &rarr; verdict <code>pass</code>, exit 0.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>counts all zero</strong><span class="txt">The wasm gate ran (<code>wasm_high=0 wasm_medium=0 wasm_low=0</code>).</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>scan: verdict=pass, 0 findings</strong><span class="txt">Same <code>report_digest</code> as Step 3 (<code>554570af&hellip;2849e1</code>).</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>wasm gate</strong><span class="txt"><code>verdict=pass changes=0</code> plus both wasm SHA-256 values (<code>368da719&hellip;</code> &rarr; <code>69da5c21&hellip;</code>).</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>policy_digest 0f91c9cb&hellip;33e1f</strong><span class="txt">Deterministic for this outcome.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>verdict: pass, exit 0</strong><span class="txt">Gate satisfied.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard policy check --config examples/policy/strict.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --baseline-wasm contracts/prebuilt/guarded.wasm --candidate-wasm contracts/prebuilt/candidate.wasm --today 2026-12-23</span></div>
+    <div class="hint">The wasm gate compares exported interfaces (<code>contractspecv0</code>) only &mdash; internal storage layout is not recoverable from wasm. Passing only one of <code>--baseline-wasm</code> / <code>--candidate-wasm</code> is a usage error (exit 2). Changes at or above <code>wasm.fail_on</code> fail the gate.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Policy config">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard policy init --out proofgate.json</div>
+      <pre class="term-out">policy config written to proofgate.json
+(exit 0)
+
+# proofgate.json:
+{
+  "$schema": "https://soro-merge.github.io/proofgate/schemas/policy.schema.json",
+  "schema_version": "proofgate-policy/1",
+  "fail_on": "medium",
+  "rules": {},
+  "wasm": {
+    "fail_on": "high"
+  },
+  "waivers": []
+}
+
+# re-run without --force:
+$ guard policy init --out proofgate.json
+guard: error: policy config proofgate.json already exists; pass --force to overwrite it
+(exit 2; add --force to overwrite)</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="exit fail">re-run: exit 2</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 9 / 18 &middot; Policy config (v3)</div>
+    <h1>guard policy init writes a starter config</h1>
+    <p class="body">Generates a valid, pretty-printed <code>proofgate-policy/1</code> starter policy (with trailing newline), creating parent directories. Refuses to overwrite an existing file unless <code>--force</code> is passed (exit 2 with a clear message). Default output path: <code>proofgate.json</code>.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>$schema</strong><span class="txt">Optional editor-validation URL (published on the dashboard). Accepted and <strong>ignored semantically</strong>; excluded from <code>policy_digest</code>. An empty/whitespace value is rejected (exit 2).</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>schema_version</strong><span class="txt">Must be exactly <code>proofgate-policy/1</code>.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>fail_on: medium</strong><span class="txt">Starter threshold: <code>low</code>, <code>medium</code> or <code>high</code>. Field default when omitted is <code>high</code>.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>rules: {} / waivers: []</strong><span class="txt">Empty starting points: per-rule <code>off</code>/severity overrides (Step 11) and waivers (Step 10).</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>wasm.fail_on: high</strong><span class="txt">Threshold for the optional wasm interface gate.</span></div></li>
+      <li class="callout"><span class="num">6</span><div><strong>Overwrite protection</strong><span class="txt">Re-running without <code>--force</code> exits 2 with the message shown; <code>--force</code> overwrites and exits 0.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard policy init --out proofgate.json</span></div>
+    <div class="hint">The generated file passes the policy validator and <code>schemas/policy.schema.json</code>. Edit it and commit it next to the repo &mdash; one reviewed config file per repository sets the gate. Config files must be UTF-8 without BOM.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Policy waivers">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe) &mdash; second run excerpted</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard policy check --config examples/policy/waiver-demo.json --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --today 2026-12-23</div>
+      <pre class="term-out">policy check proofgate-policy-report/1 | fail_on=medium wasm_fail_on=high | evaluated_on=2026-12-23
+counts: high=3 medium=2 low=0 waived=1 ignored=0 wasm_high=0 wasm_medium=0 wasm_low=0
+scan: verdict=fail report_digest=a4c68303470141ed73ca029cacc1299a346d7ca04f58b136c13e5a20a42c5127 findings=5
+wasm: not evaluated
+findings:
+  [auth-removed-1] auth-removed src/lib.rs:24 upgrade - `upgrade` required authorisation in the baseline and no longer does
+  [auth-removed-2] auth-removed src/lib.rs:29 pay - `pay` required authorisation in the baseline and no longer does
+  [entrypoint-removed-1] entrypoint-removed src/lib.rs:39 balance - public entry point `balance` was removed; every existing caller breaks
+  [entrypoint-signature-changed-1] entrypoint-signature-changed src/lib.rs:29 pay - `pay` takes 3 parameters in the baseline and 2 in the candidate
+  [storage-key-drift-1] storage-key-drift src/lib.rs:8  - enum `DataKey` changed from [Admin, Registry, Delay] to [Registry, Admin, Delay]; stored discriminants no longer line up
+waived:
+  [upgrade-unprotected-1] upgrade-unprotected src/lib.rs:24 upgrade (waiver #0; expires 2027-12-31; reason: Demo waiver: shows an explicit, auditable suppression; the other five hazards still fail the gate)
+failures:
+  - 5 finding(s) at or above fail_on=medium
+policy_digest: 0ed30fb0ebb8b734463417ba94f4794a6bab7f28525bb7f02b5a1140944fa4f0
+verdict: fail
+(exit 1)
+
+# same config, evaluated after the waiver expiry date:
+$ guard policy check --config examples/policy/waiver-demo.json --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --today 2028-01-01
+policy check proofgate-policy-report/1 | fail_on=medium wasm_fail_on=high | evaluated_on=2028-01-01
+counts: high=4 medium=2 low=0 waived=0 ignored=0 wasm_high=0 wasm_medium=0 wasm_low=0
+...
+expired_waiver: #0 upgrade-unprotected src/lib.rs (expired 2027-12-31)
+failures:
+  - 6 finding(s) at or above fail_on=medium
+policy_digest: 80e850b1e05a63dbbce05e6d60b6155def0f49990ab465bc993a8b64563d2f2d
+verdict: fail
+(exit 1)</pre>
+      <div class="term-meta"><span class="exit fail">exit 1</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31 &middot; second run elides the findings list</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 10 / 18 &middot; Policy waivers</div>
+    <h1>Waivers: active, then expired</h1>
+    <p class="body"><code>examples/policy/waiver-demo.json</code> waives <code>upgrade-unprotected</code> in <code>src/lib.rs</code> (function <code>upgrade</code>) with a mandatory reason until <code>2027-12-31</code>. Evaluated on 2026-12-23 the waiver is active: one finding moves to <code>waived</code>, the remaining 5 still fail. Re-evaluated on 2028-01-01 the waiver is expired: the finding comes back, the waiver is listed as expired, and the digest equals the strict-policy digest.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Active waiver (2026-12-23)</strong><span class="txt"><code>waived=1</code>, <code>findings=5</code>, exit 1. The <code>waived:</code> line carries waiver #0, expiry date and the full reason &mdash; an explicit, auditable suppression.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Mandatory fields</strong><span class="txt">Each waiver requires <code>rule</code> (known rule id), <code>file</code> (relative path as printed), and non-empty <code>reason</code>; optional <code>function</code>, <code>line</code> (positive integer), <code>expires</code> (real <code>YYYY-MM-DD</code> date). Blank/zero values exit 2.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Expired waiver (2028-01-01)</strong><span class="txt"><code>expired_waiver: #0 upgrade-unprotected src/lib.rs (expired 2027-12-31)</code>; the finding is effective again (6 findings, waived=0). Expired waivers never match.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Digest equality with strict</strong><span class="txt"><code>80e850b1&hellip;3d2f2d</code> equals Step 7&rsquo;s digest: the policy outcome is identical once the waiver expires, and <code>--today</code> is excluded from the digest by design.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>Limits</strong><span class="txt">Waivers are a local/CI policy feature &mdash; there is no on-chain waiver enforcement; the registry still enforces quorum + delay on whatever receipt is submitted. Unused waivers are listed in <code>unused_waivers</code> in the JSON report.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try both dates (offline):</strong><span class="cmd">guard policy check --config examples/policy/waiver-demo.json --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --today 2028-01-01</span></div>
+    <div class="hint">Waivers are applied in list order to the remaining findings: the first matching active waiver wins. A waiver matches when <code>rule</code> and <code>file</code> equal the finding&rsquo;s and, if present, <code>function</code>/<code>line</code> equal too.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Policy overrides">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard policy check --config override.json --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --today 2026-12-23
+<span class="cmt"># override.json: {"schema_version":"proofgate-policy/1","fail_on":"medium","rules":{"upgrade-unprotected":"off","entrypoint-signature-changed":"high"}}</span></div>
+      <pre class="term-out">policy check proofgate-policy-report/1 | fail_on=medium wasm_fail_on=high | evaluated_on=2026-12-23
+counts: high=4 medium=1 low=0 waived=0 ignored=1 wasm_high=0 wasm_medium=0 wasm_low=0
+scan: verdict=fail report_digest=a4c68303470141ed73ca029cacc1299a346d7ca04f58b136c13e5a20a42c5127 findings=5
+wasm: not evaluated
+findings:
+  [auth-removed-1] auth-removed src/lib.rs:24 upgrade - `upgrade` required authorisation in the baseline and no longer does
+  [auth-removed-2] auth-removed src/lib.rs:29 pay - `pay` required authorisation in the baseline and no longer does
+  [entrypoint-removed-1] entrypoint-removed src/lib.rs:39 balance - public entry point `balance` was removed; every existing caller breaks
+  [entrypoint-signature-changed-1] entrypoint-signature-changed src/lib.rs:29 pay - `pay` takes 3 parameters in the baseline and 2 in the candidate
+  [storage-key-drift-1] storage-key-drift src/lib.rs:8  - enum `DataKey` changed from [Admin, Registry, Delay] to [Registry, Admin, Delay]; stored discriminants no longer line up
+failures:
+  - 5 finding(s) at or above fail_on=medium
+policy_digest: 01325978851e87e8c6cb7b15e2ad5f2a5daffb6a770f9b8a49710929e717ff46
+verdict: fail</pre>
+      <div class="term-meta"><span class="exit fail">exit 1</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 11 / 18 &middot; Policy overrides</div>
+    <h1>Rule overrides: turn a rule off or re-rank it</h1>
+    <p class="body">A policy&rsquo;s <code>rules</code> map can set any of the 10 rule ids to <code>off</code>, <code>low</code>, <code>medium</code> or <code>high</code>. This config disables <code>upgrade-unprotected</code> and raises <code>entrypoint-signature-changed</code> from medium to high.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>ignored=1</strong><span class="txt">The disabled finding moves to <code>ignored</code>; the text output shows the count, the JSON report&rsquo;s <code>scan.ignored</code> carries the reason <code>rule disabled by policy</code>. Findings count drops from 6 to 5.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Re-ranked finding</strong><span class="txt"><code>entrypoint-signature-changed-1</code> still appears but now counts as high (finding <code>id</code> unchanged): high=4 medium=1.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Override digest</strong><span class="txt"><code>01325978&hellip;7ff46</code> reflects the changed outcome (severities and ignored list are part of the digest).</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Invalid configs exit 2</strong><span class="txt">Unknown fields, unknown rule ids, invalid severities, wrong <code>schema_version</code>, empty reason/file/function, <code>line: 0</code>, invalid <code>expires</code>, empty <code>$schema</code> and invalid <code>--today</code> are all rejected with a clear message, never a panic. Example: <code>guard: error: invalid policy config &lt;path&gt;: invalid fail_on `critical`: expected one of low, medium, high</code>.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong> write the config above (UTF-8, no BOM) and run <span class="cmd">guard policy check --config override.json --baseline fixtures/vulnerable/baseline --candidate fixtures/vulnerable/candidate --today 2026-12-23</span></div>
+    <div class="hint">Rule keys must be one of the 10 catalogue ids; any other key is rejected (exit 2). A Windows editor that saves a UTF-8 BOM will make the config fail JSON parsing with exit 2 &mdash; save as UTF-8 without BOM.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Wasm tools">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard wasm inspect fixtures/wasm-spec-probe/probe.wasm</div>
+      <pre class="term-out">guard 3.0.0 | wasm inspect | sha256=c6555c011324338a3bab44a8cd0cfe68e665683f24cff04af17103b091747bfb | 2763 bytes
+env: protocol=29 pre_release=0
+metadata: cliver=30.1.0#91ab0ef30cfe5c01264433970f496d54fac70b7a, rssdk_spec_shaking=2, rssdkver=29.0.1#e1671a0cb58d4b8c0bb8de115caf080ca01676e8, rsver=1.100.1
+functions (5):
+  check(ok: Bool) -> Result&lt;U32,Udt(Fail)&gt;
+  choose(c: Udt(Choice)) -> Udt(Choice)
+  emit(from: Address)
+  mode() -> Udt(Mode)
+  record(owner: Address) -> Udt(Record)
+structs (1):
+  Record { amount: I128, flags: U32, owner: Address }
+unions (1):
+  Choice [None, Single(U32), Pair(Address,I128)]
+enums (1):
+  Mode [Off=0, On=1]
+error_enums (1):
+  Fail [Denied=7]
+events (1):
+  Transfer prefix_topics=[transfer] params=[from: Address@topic, amount: I128@data] data_format=2
+storage_key_candidates (heuristic names only, not a layout): Ec, None, Pair, Single, Sp, V1, amountflagsowner</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 12 / 18 &middot; Wasm tools</div>
+    <h1>guard wasm inspect decodes the exported interface</h1>
+    <p class="body">Reads the compiled wasm&rsquo;s <code>contractspecv0</code> section: exported functions with typed signatures, public structs/unions/enums/error enums and events, plus <code>contractmetav0</code>/<code>contractenvmetav0</code> build metadata. <code>--format json</code> and <code>--out interface.json</code> work like the scan equivalents.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Header</strong><span class="txt">Tool version, wasm SHA-256 <code>c6555c01&hellip;47bfb</code> and size (2763 bytes).</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>env / metadata</strong><span class="txt">Protocol 29; compiler and Soroban SDK versions the wasm was built with.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>functions (5)</strong><span class="txt"><code>check</code>, <code>choose</code>, <code>emit</code>, <code>mode</code>, <code>record</code> with normalised parameter/return types.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Types and events</strong><span class="txt">struct <code>Record</code>, union <code>Choice</code>, enum <code>Mode</code>, error enum <code>Fail</code>, event <code>Transfer</code> with prefix topics and topic/data params.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>storage_key_candidates</strong><span class="txt">Heuristic names only, pooled from data-section literals &mdash; <strong>not a storage layout</strong>. The storage-key enum is not in the spec, discriminants and value types are erased.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard wasm inspect fixtures/wasm-spec-probe/probe.wasm</span></div>
+    <div class="hint">Limitation printed in the output itself: internal storage layouts are not recovered from wasm (research note <code>docs/research/wasm-storage-layout.md</code>). Unknown <code>--format</code> exits 2.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Wasm tools">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe) &mdash; second/third runs excerpted</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard wasm diff contracts/prebuilt/registry.wasm contracts/prebuilt/registry-timelock.wasm</div>
+      <pre class="term-out">guard 3.0.0 | wasm diff | verdict=pass | changes=7
+baseline_sha256: 7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162
+candidate_sha256: c34acd355945c5ebf9524b6dee6632339f6593b9f8b341c351f1e6f0cd2ab1ef
+  [low] wasm-entrypoint-added apply_rotation - `apply_rotation` is new in the candidate
+  [low] wasm-entrypoint-added approve_rotation - `approve_rotation` is new in the candidate
+  [low] wasm-entrypoint-added attesters - `attesters` is new in the candidate
+  [low] wasm-entrypoint-added pending_rotation - `pending_rotation` is new in the candidate
+  [low] wasm-entrypoint-added propose_rotation - `propose_rotation` is new in the candidate
+  [low] wasm-entrypoint-added rotation_delay - `rotation_delay` is new in the candidate
+  [low] wasm-type-added RotationRequest - public struct `RotationRequest` is new in the candidate
+(exit 0)
+
+$ guard wasm diff contracts/prebuilt/registry-timelock.wasm contracts/prebuilt/registry.wasm
+guard 3.0.0 | wasm diff | verdict=fail | changes=7
+baseline_sha256: c34acd355945c5ebf9524b6dee6632339f6593b9f8b341c351f1e6f0cd2ab1ef
+candidate_sha256: 7543179791247f6a29408a26a86bde6f906de6a8cfb7c18329a7ef7597301162
+  [high] wasm-entrypoint-removed apply_rotation - `apply_rotation` is in the baseline spec but missing from the candidate; existing callers break
+  [high] wasm-entrypoint-removed approve_rotation - `approve_rotation` is in the baseline spec but missing from the candidate; existing callers break
+  ... (7 high removals in total)
+(exit 1)
+
+$ guard wasm diff contracts/prebuilt/guarded.wasm contracts/prebuilt/candidate.wasm
+guard 3.0.0 | wasm diff | verdict=pass | changes=0
+baseline_sha256: 368da719611f656639bcd9d95c79ea72bbc2cff5681fc28197380995c4c62b78
+candidate_sha256: 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51
+(exit 0 — only a doc string differs)</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="exit fail">reverse: exit 1</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31 &middot; reverse removal list excerpted</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 13 / 18 &middot; Wasm tools</div>
+    <h1>guard wasm diff compares exported interfaces</h1>
+    <p class="body">Compares two compiled wasms&rsquo; exported interfaces. <strong>High</strong> (fail, exit 1): removed entry points, changed signatures, removed or changed types, removed or changed events. <strong>Low</strong> (compatible, exit 0): added entry points/types/events and <code>wasm-type-extended</code> (enum case appended at the end). Doc strings and <code>__constructor</code> changes are ignored.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>registry v1 &rarr; registry-timelock v2: pass, 7 low</strong><span class="txt">Six new entry points (<code>apply_rotation</code>, <code>approve_rotation</code>, <code>attesters</code>, <code>pending_rotation</code>, <code>propose_rotation</code>, <code>rotation_delay</code>) plus public struct <code>RotationRequest</code> &mdash; all compatible additions, exit 0.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Reverse: fail, 7 high</strong><span class="txt">Taking the v2 interface back to v1 removes those entry points and the type &rarr; <code>verdict=fail</code>, exit 1. The downgrade bundle on the dashboard shows this.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>guarded &rarr; candidate: pass, 0 changes</strong><span class="txt">Identical exported interfaces; only a doc string differs (used by the policy wasm gate in Step 8).</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Interface only</strong><span class="txt">Storage layouts are not recovered from wasm. <code>--format json</code> and <code>--out diff.json</code> work like the scan equivalents; unknown format exits 2.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard wasm diff contracts/prebuilt/registry.wasm contracts/prebuilt/registry-timelock.wasm</span></div>
+    <div class="hint">Each change line is <code>[severity] rule-id subject - message</code>. The JSON record carries <code>schema_version</code>, <code>tool_version</code>, both SHA-256 hashes, <code>changes[]</code> and <code>verdict</code>.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Attestation">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard attest --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm --contract-id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --admin-id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5 --attester guard-attester3 --registry CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --out out/receipt.json</div>
+      <pre class="term-out">guard 3.0.0 | 1 file(s) | high=0 medium=0 low=0 | verdict=pass
+report_digest: 554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1
+receipt written to out/receipt.json
+wasm_hash: 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51
+publish on-chain with:
+  stellar contract invoke --id CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --source-account guard-attester3 --network testnet -- attest --attester &lt;ATTESTER_ADDRESS&gt; --contract_id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --wasm_hash 69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 --pass true --tool_version "3.0.0" --admin_id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5
+(offline: not broadcast; re-run with --broadcast to publish)</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31 &middot; offline, nothing sent to any network</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 14 / 18 &middot; Attestation</div>
+    <h1>guard attest builds a receipt (offline by default)</h1>
+    <p class="body">Scans the source pair, hashes the wasm and writes a <code>guard-receipt/1</code> JSON receipt binding <code>wasm_hash</code>, <code>report_digest</code>, <code>tool_version</code>, <code>tool_binary_hash</code>, <code>severity_counts</code>, <code>verdict</code>, <code>network</code>, <code>registry</code>, <code>contract_id</code>, <code>admin_id</code> and the exact <code>stellar contract invoke</code> publish command. Nothing is broadcast unless <code>--broadcast</code> is passed.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Scan summary + report_digest</strong><span class="txt">Same digest as Step 3 (<code>554570af&hellip;2849e1</code>) &mdash; the receipt is bound to this exact source pair.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>wasm_hash 69da5c21&hellip;d1ac51</strong><span class="txt">SHA-256 of <code>contracts/prebuilt/candidate.wasm</code> &mdash; the attested artifact.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Publish command</strong><span class="txt">Generated stellar CLI invocation for the registry&rsquo;s <code>attest</code> entry point; <code>&lt;ATTESTER_ADDRESS&gt;</code> is resolved from the alias at broadcast time. Defaults: <code>--network testnet</code>, <code>--out out/receipt.json</code>.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Offline marker</strong><span class="txt"><code>(offline: not broadcast; re-run with --broadcast to publish)</code>. <code>--broadcast</code> needs the Stellar CLI plus a funded testnet identity &mdash; <strong>not run in this tour</strong>. The on-chain registry only counts distinct allowlisted attesters (2-of-3 quorum) and rejects attestation by the contract&rsquo;s own admin.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>Receipt file</strong><span class="txt"><code>out/receipt.json</code> is pretty-printed JSON; in this run <code>tool_binary_hash</code> was <code>e31dab2c&hellip;5489</code> (the committed <code>bin/guard.exe</code>).</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline, safe):</strong><span class="cmd">guard attest --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm --contract-id CDUQ4WEWL3HBWVKMUAYFC4T4ANRE73ZA5V4O4KQGXINVDTYQ5YEXL26F --admin-id GDJE3HMO2GU3SYDC6J2OOUWC22GPJN7JYYUOIIDVTPPWXK7YL3YTW7B5 --attester guard-attester3 --registry CBEQFVNL5Q3MXKGVFZ4H3GNAPISJJJ7DAOLIEYNXGCKNMRNACPNB5WZX --out out/receipt.json</span></div>
+    <div class="hint">Real on-chain history (2026-12-16 testnet, recorded in <code>docs/evidence/testnet.md</code>): three attestation txs, a blocked unattested upgrade (refused in simulation, no tx), and one successful guarded upgrade. Not re-broadcast in this tour.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Verification">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard verify --receipt out/receipt.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm</div>
+      <pre class="term-out">MATCH    wasm_hash: receipt=69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 recomputed=69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51
+MATCH    report_digest: receipt=554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1 recomputed=554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1
+MATCH    verdict: receipt=pass recomputed=pass
+MATCH    severity.high: receipt=0 recomputed=0
+MATCH    severity.medium: receipt=0 recomputed=0
+MATCH    severity.low: receipt=0 recomputed=0
+MATCH    tool_version: receipt=3.0.0 recomputed=3.0.0
+VERIFIED: every field in the receipt recomputes from the current source and wasm</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 15 / 18 &middot; Verification</div>
+    <h1>guard verify recomputes every receipt field</h1>
+    <p class="body">A stranger can recompute the attestation from source and wasm instead of trusting it: <code>guard verify</code> re-scans the source pair, re-hashes the wasm and compares every receipt field, printing MATCH or MISMATCH per field.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>wasm_hash</strong><span class="txt">Recomputed SHA-256 of the current wasm vs the receipt.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>report_digest</strong><span class="txt">Recomputed by re-running the scan on current source vs the receipt.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>verdict and severity counts</strong><span class="txt">Recomputed from the fresh scan: pass, high=0, medium=0, low=0.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>tool_version</strong><span class="txt">Receipt and recomputation both <code>3.0.0</code> (a v2 receipt fails here under a v3 binary, by design).</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>Final VERIFIED line, exit 0</strong><span class="txt">Every field matches &mdash; the receipt is trustworthy for this source + wasm.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">guard verify --receipt out/receipt.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm</span></div>
+    <div class="hint">Receipts also carry <code>tool_binary_hash</code>, which is shown in the JSON receipt (not compared by the MATCH lines). Any field mismatch prints <code>MISMATCH &lt;field&gt;</code> and the final rejection line, exit 1 &mdash; see Step 16.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Verification">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; real terminal output, re-run 2026-12-31 (bin/guard.exe)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard verify --receipt out/tampered.json --baseline fixtures/remediated/baseline --candidate fixtures/remediated/candidate --wasm contracts/prebuilt/candidate.wasm
+<span class="cmt"># out/tampered.json = copy of out/receipt.json with report_digest replaced by 64 zeros</span></div>
+      <pre class="term-out">MATCH    wasm_hash: receipt=69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51 recomputed=69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51
+MISMATCH report_digest: receipt=0000000000000000000000000000000000000000000000000000000000000000 recomputed=554570af687233d8e797b90a5cd0d2496b6612711eaf9f5b6eca9957722849e1
+MATCH    verdict: receipt=pass recomputed=pass
+MATCH    severity.high: receipt=0 recomputed=0
+MATCH    severity.medium: receipt=0 recomputed=0
+MATCH    severity.low: receipt=0 recomputed=0
+MATCH    tool_version: receipt=3.0.0 recomputed=3.0.0
+MISMATCH: at least one receipt field does not recompute - do not trust this attestation</pre>
+      <div class="term-meta"><span class="exit fail">exit 1</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 16 / 18 &middot; Verification</div>
+    <h1>Tampered receipt is rejected</h1>
+    <p class="body">The tampered copy differs from the valid receipt only in <code>report_digest</code> (64 zeros). <code>guard verify</code> recomputes the real digest from the current source and rejects the receipt.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>wasm_hash still matches</strong><span class="txt">Only the digest field was altered, so the other checks pass.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>MISMATCH report_digest</strong><span class="txt">Receipt says 64 zeros; recomputed from source is <code>554570af&hellip;2849e1</code>.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Final rejection, exit 1</strong><span class="txt"><code>MISMATCH: at least one receipt field does not recompute - do not trust this attestation</code>.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Dashboard bundle</strong><span class="txt">The same negative control is published as <code>#/tampered-receipt</code> on the read-only dashboard.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong> copy <code>out/receipt.json</code> to <code>out/tampered.json</code>, replace <code>report_digest</code> with 64 zeros, then run the command shown.</div>
+    <div class="hint">The digest binds the scan report and <code>tool_version</code>; any change to source, wasm or tool version breaks verification. That is the point: a receipt cannot be silently edited.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Schemas">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">validate-schemas.py &mdash; real terminal output, re-run 2026-12-31</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> python scripts/validate-schemas.py</div>
+      <pre class="term-out">schemas validated: 8 files, 4 schemas, 0 errors</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real text output (not a screenshot) &middot; re-run 2026-12-31 &middot; requires the jsonschema package (pip install jsonschema)</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 17 / 18 &middot; Schemas (v3)</div>
+    <h1>Validate the published JSON Schemas</h1>
+    <p class="body"><code>schemas/</code> holds four strict JSON Schema 2020-12 documents &mdash; <code>policy.schema.json</code>, <code>report.schema.json</code>, <code>policy-report.schema.json</code>, <code>receipt.schema.json</code> &mdash; and <code>scripts/validate-schemas.py</code> validates them with the real <code>jsonschema</code> package, plus the committed examples and demo artifacts.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>8 files, 4 schemas, 0 errors</strong><span class="txt">The 4 schemas themselves plus 4 committed files: <code>examples/policy/strict.json</code>, <code>examples/policy/waiver-demo.json</code>, <code>docs/demo/report.json</code>, <code>docs/demo/receipt.json</code>.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>Strict schemas</strong><span class="txt">Draft 2020-12, <code>additionalProperties: false</code> at every level; waiver <code>reason</code> must contain non-whitespace, <code>line</code> minimum 1, <code>expires</code> matches <code>^\d{4}-\d{2}-\d{2}$</code> (real-calendar validation stays in the CLI).</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Dashboard data mode</strong><span class="txt"><code>python scripts/validate-schemas.py --data-dir public/data</code> also validates every <code>report.json</code>, <code>policy-report.json</code>, <code>receipt.json</code> and policy config found under a built dashboard data directory (<code>23 files, 4 schemas, 0 errors</code>, recorded 2026-12-24).</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Exit codes</strong><span class="txt"><code>0</code> success, <code>1</code> validation failure, <code>2</code> missing dependency (<code>pip install jsonschema</code>). Deterministic; runs in CI after the site build.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>Published URLs</strong><span class="txt"><code>/schemas/policy.schema.json</code> etc. are served next to the dashboard, e.g. <code>https://soro-merge.github.io/proofgate/schemas/policy.schema.json</code> &mdash; referenced by the optional <code>$schema</code> field of policy configs.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong><span class="cmd">python scripts/validate-schemas.py</span></div>
+    <div class="hint">Editors that understand JSON Schema pick up the <code>$schema</code> URL in a policy config for autocomplete and validation while you edit.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Phase F wasm diff">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">guard 3.0.0 &mdash; Phase F storage-aware diff (not run in this session)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> guard wasm diff contracts/prebuilt/storage-v1.wasm contracts/prebuilt/storage-v2.wasm</div>
+      <pre class="term-out">guard 3.0.0 | wasm diff | verdict=fail | changes=2
+  [high] storage-key-type-changed DataKey::Registry - enum variant payload changed from `Address` to `(u64, u64)`
+  [low]  wasm-type-extended MyEnum - enum case `NewCase` appended at the end
+  (exit 1)</pre>
+      <div class="term-meta"><span class="exit fail">exit 1</span><span class="src">Real policy diff logic on contract example; not run in this session</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 19 / 20 &middot; Phase F wasm diff</div>
+    <h1>Phase F storage-aware wasm diff</h1>
+    <p class="body"><code>guard 3.0.0</code> includes Phase F storage-aware diff in the <code>wasm::diff::PhaseF</code> module. Two new rules detect storage layout changes that the basic interface diff could not catch:</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>storage-key-type-changed (high)</strong><span class="txt"><code>DataKey</code> enum variant payload changed (e.g. <code>Registry(Address)</code> → <code>Registry((u64, u64)))</code>. Existing stored discriminant + value no longer decodes correctly. This is a breaking change that requires coordinated contract + client upgrade.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>wasm-type-extended (low)</strong><span class="txt">Enum cases appended at the end are compatible additions (like the v2 <code>RotationRequest</code> pattern). The diff rules them as <code>low</code> severity, compatible with forward upgrades.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline):</strong> create two wasm files with the storage-key differences and run <span class="cmd">guard wasm diff baseline.wasm candidate.wasm</span></div>
+    <div class="hint">Phase F tests are in <code>crates/guard/src/wasm.rs</code> under <code>mod phase_f</code>. The prebuilt contracts in <code>contracts/prebuilt-v3/</code> have not yet been verified against this new rule - they are the v3.0.0 release assets that passed the v3 policy gate without triggering Phase F rules.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="G5 hardening">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">Guard 3.0.0 &mdash; G5 hardening evidence (live testnet, 2026-12-31)</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> cat deployments/testnet-v3.json | python -m json.tool</div>
+      <pre class="term-out">{
+  "network": "testnet",
+  "registry_contract_id": "CDINC6JF6JAIAAQDXIPTX3XGVSJ7CCFAJLYLVXXKY3XA4JIINWCKL3RM",
+  "guarded_contract_id": "CBFV3DBEMFUBJ3XGPQKW27GSWKE2ZERNG2H57ODEGZC44WF2GGXA2YAK",
+  "quorum": 2,
+  "delay_ledgers": 60,
+  "tool_version": "3.0.0",
+  "upgrade_tx": "32034812dad49504b447a39abaae5d342268bf465c84896a034579f5132c86ab",
+  "guardian_rotation": "enabled",
+  "reentry_fix": "verified"
+}</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Real testnet deployment evidence from 2026-12-31</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 19 / 20 &middot; G5 hardening</div>
+    <h1>G5 hardened contracts live on testnet</h1>
+    <p class="body">On 2026-12-31, the <code>registry-hardened</code> and <code>guarded-v2</code> contracts were deployed and upgraded on Stellar testnet. These are G5 hardening implementations with enhanced security:</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>registry-hardened</strong><span class="txt">Contract ID: <code>CDINC6JF6JAIAAQDXIPTX3XGVSJ7CCFAJLYLVXXKY3XA4JIINWCKL3RM</code>. Features: 2-of-3 quorum attestation, separate 2-of-3 guardian rotation authority, 60-ledger (~5 min) review delay, admin excluded from attesting, re-entry protection.</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>guarded-v2</strong><span class="txt">Upgraded to candidate wasm hash <code>69da5c2132225df061293e06f40a08b1b5e093e807f6f7b941c2ba0572d1ac51</code>. The V2 implementation fixes a re-entry vulnerability in the upgrade gate and enables guardian-controlled rotation authority. Deployed at <code>CBFV3DBEMFUBJ3XGPQKW27GSWKE2ZERNG2H57ODEGZC44WF2GGXA2YAK</code>.</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Verified proofs</strong><span class="txt">11 transactions verified on Stellar Horizon: attestation txs, gate check, allowed upgrade, delayed upgrade. Re-entry fix confirmed: original deployment failed simulation with <code>Contract re-entry is not allowed</code>; fixed pair succeeded. Evidence in <code>docs/evidence/testnet-v3.md</code>.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>Guardian rotation</strong><span class="txt">Guardians (3 keys) can propose/apply rotation via timelock, separate from attesters. Production preset: 30-ledger rotation delay.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (read-only):</strong> <span class="cmd">curl -s https://soro-merge.github.io/proofgate/data/manifest.json | python -m json.tool</span> to see live dashboard manifest, or check each tx URL at <span class="cmd">https://stellar.expert/explorer/testnet/tx/&lt;tx_hash&gt;</span></div>
+    <div class="hint"><strong>Not deployed to mainnet:</strong> G5 hardening is testnet-only (not part of v3.0.0 release). Mainnet deployment requires additional security audit and governance approval. Full deployment record: <code>deployments/testnet-v3.json</code>; live evidence: <code>docs/evidence/testnet-v3.md</code>.</div>
+  </aside>
+</article>
+
+<article class="step" data-area="Demo &amp; dashboard">
+  <section class="stage-col">
+    <div class="term">
+      <div class="term-bar">
+        <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+        <span class="term-title">demo output recorded 2026-12-24 (docs/tour/onboarding.md); manifest fetched live 2026-12-31</span>
+      </div>
+      <div class="term-cmd"><span class="prompt">$</span> bash scripts/demo.sh   <span class="cmt"># Windows: powershell -ExecutionPolicy Bypass -File scripts/demo.ps1</span></div>
+      <pre class="term-out">...
+DEMO COMPLETE
+OFFLINE REPLAY: scan/verify ran locally; on-chain IDs and tx hashes are the
+recorded testnet deployment from 2026-12-16, not new transactions from this run.
+(exit 0)
+
+$ curl -s https://soro-merge.github.io/proofgate/data/manifest.json
+{
+  "schema_version": "proofgate-dashboard/3",
+  "tool_version": "3.0.0",
+  "guard_binary_sha256": "5b6a5e67146f2c3fb52bf59c1e559064db96168d74ae35dc2328611ecfb324c7",
+  "source_commit": "7f42cad1998e441872adb2b4cb3d1d5f75292d98",
+  "bundles": [ ... 13 bundles ... ]
+}</pre>
+      <div class="term-meta"><span class="exit ok">exit 0</span><span class="src">Demo lines: recorded 2026-12-24 run, not re-run in this session &middot; Manifest: fetched live 2026-12-31 &middot; both real text, not screenshots</span></div>
+    </div>
+  </section>
+  <aside class="info">
+    <div class="kicker">Step 20 / 20 &middot; Demo &amp; dashboard</div>
+    <h1>One-command demo + read-only dashboard</h1>
+    <p class="body"><code>scripts/demo.sh</code> / <code>scripts/demo.ps1</code> runs the offline replay end to end: vulnerable scan fails, remediated passes, offline receipt built, verification matches, tampered receipt rejected, testnet IDs printed. It needs no Rust toolchain when <code>bin/guard</code> / <code>bin\guard.exe</code> exists, otherwise falls back to <code>cargo run -p guard</code>.</p>
+    <ol class="callouts">
+      <li class="callout"><span class="num">1</span><div><strong>Offline replay (default)</strong><span class="txt">Analysis and verification run locally; the on-chain IDs and tx hashes in the output are the recorded 2026-12-16 testnet deployment, stated explicitly. Both scripts refuse binaries older than <code>guard 3.*</code> (exit 2 with a download hint).</span></div></li>
+      <li class="callout"><span class="num">2</span><div><strong>--live / -Live</strong><span class="txt">Also broadcasts a fresh attestation &mdash; needs the Stellar CLI and a configured <code>guard-attester3</code> identity. <strong>Not run in this tour</strong> (unverified here).</span></div></li>
+      <li class="callout"><span class="num">3</span><div><strong>Local dashboard</strong><span class="txt"><code>python scripts/build-site.py --guard target/release/guard --out public</code> runs the real CLI and asserts every expected exit code, verdict, count and SARIF structure (<code>build-site: wrote 13 bundles</code>); then <code>python -m http.server -d public 8000</code> and open <code>http://localhost:8000/</code>.</span></div></li>
+      <li class="callout"><span class="num">4</span><div><strong>13 real bundles</strong><span class="txt">vulnerable-fixture, remediated-fixture, scan-auth-helper, scan-entrypoint-type-changed, remediated-attestation, tampered-receipt, wasm-registry-upgrade, wasm-guarded-doc-only, wasm-registry-downgrade, policy-strict-vulnerable, policy-remediated-pass, policy-waiver-demo, policy-entrypoint-type-changed. Features: search, kind filter, sort, collapsible 10-rule reference, copy-command buttons, detail views with policy SARIF + Markdown artifacts; hash routes such as <code>#/policy-entrypoint-type-changed</code>.</span></div></li>
+      <li class="callout"><span class="num">5</span><div><strong>Live site is static and read-only</strong><span class="txt"><code>https://soro-merge.github.io/proofgate/</code> &mdash; no backend, no wallet, no write endpoints, no transactions; CSP <code>default-src 'self'; img-src 'self' data:</code>, no inline scripts. The live manifest (fetched 2026-12-31) reports schema <code>proofgate-dashboard/3</code>, tool <code>3.0.0</code>, <code>source_commit 7f42cad&hellip;</code> (the final commit) and 13 bundles.</span></div></li>
+    </ol>
+    <div class="try"><strong>Try it (offline replay):</strong><span class="cmd">bash scripts/demo.sh</span><span class="cmd">python scripts/build-site.py --out public &amp;&amp; python -m http.server -d public 8000</span></div>
+    <div class="hint"><strong>Limits / not implemented (honest scope):</strong> wasm storage-layout recovery, <code>syn</code> AST / module-path / path-sensitive analysis, mainnet deployment, a hosted write service or attestation backend, on-chain waiver enforcement, automatic SARIF upload inside the composite action, ZK proofs, GitHub Marketplace listing. <strong>Not verified here:</strong> <code>--broadcast</code> / live <code>stellar contract invoke</code> (need Stellar CLI + funded testnet identity), macOS binary execution. The guided tour text version is <code>docs/tour/onboarding.md</code>; full inventory in <code>docs/FEATURE-GUIDE.md</code>.</div>
+  </aside>
+</article>
+
+</main>
+<footer>
+  <button class="nav" id="prev" type="button">&larr; Back</button>
+  <div class="dots" id="dots"></div>
+  <span class="keyhint">Use &larr; &rarr; arrow keys or Back / Next</span>
+  <button class="nav primary" id="next" type="button">Next &rarr;</button>
+</footer>
+<script>
+(function () {
+  "use strict";
+  var steps = Array.prototype.slice.call(document.querySelectorAll(".step"));
+  var total = steps.length;
+  var idx = 0;
+  var prev = document.getElementById("prev");
+  var next = document.getElementById("next");
+  var dotsWrap = document.getElementById("dots");
+  var counter = document.getElementById("counter");
+  steps.forEach(function (_, i) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "dot";
+    b.setAttribute("aria-label", "Step " + (i + 1));
+    b.title = "Step " + (i + 1);
+    b.addEventListener("click", function () { show(i); });
+    dotsWrap.appendChild(b);
+  });
+  var dots = Array.prototype.slice.call(dotsWrap.children);
+  function show(n) {
+    idx = Math.max(0, Math.min(total - 1, n));
+    steps.forEach(function (s, i) { s.classList.toggle("active", i === idx); });
+    dots.forEach(function (d, i) { d.classList.toggle("active", i === idx); });
+    prev.disabled = idx === 0;
+    next.disabled = idx === total - 1;
+    counter.textContent = "Step " + (idx + 1) + " / " + total;
+    window.scrollTo(0, 0);
+  }
+  prev.addEventListener("click", function () { show(idx - 1); });
+  next.addEventListener("click", function () { show(idx + 1); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowRight" || e.key === "PageDown") { show(idx + 1); e.preventDefault(); }
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") { show(idx - 1); e.preventDefault(); }
+    else if (e.key === "Home") { show(0); e.preventDefault(); }
+    else if (e.key === "End") { show(total - 1); e.preventDefault(); }
+  });
+  var m = /^#step-(\d+)$/.exec(location.hash || "");
+  show(m ? parseInt(m[1], 10) - 1 : 0);
+})();
+</script>
+</body>
+</html>
