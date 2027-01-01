@@ -371,6 +371,54 @@ fn d1_admin_cannot_attest_even_via_bound_path() {
         .attest_bound(&s.a1, &s.target, &h, &true, &tool(&s.env));
 }
 
+#[test]
+fn d1_upgrade_allowed_for_accepts_admin_as_parameter() {
+    let s = setup();
+    let h = hash(&s.env, 0x19);
+    // First attestations
+    assert_eq!(attest_pass(&s, &s.a1, &h), 1);
+    assert_eq!(attest_pass(&s, &s.a2, &h), 2);
+    // upgrade_allowed_for takes admin_id as a parameter, avoiding re-entry
+    assert_eq!(
+        s.client.upgrade_allowed_for(&s.target, &h, &s.admin, &2u32),
+        (true, 0)
+    );
+}
+
+#[test]
+fn d1_upgrade_allowed_for_counts_quorum_by_arrival_order() {
+    let s = setup();
+    let h = hash(&s.env, 0x1A);
+    s.env.ledger().with_mut(|l| l.sequence_number = 10);
+    attest_pass(&s, &s.a1, &h); // ledger 10
+    s.env.ledger().with_mut(|l| l.sequence_number = 30);
+    attest_pass(&s, &s.a3, &h); // ledger 30
+    s.env.ledger().with_mut(|l| l.sequence_number = 20);
+    attest_pass(&s, &s.a2, &h); // ledger 20
+
+    // Quorum ledger is the min_quorum-th passing receipt by arrival order: [a1@10, a3@30, a2@20]
+    // For min_quorum=2, quorum_ledger should be 30 (a3's ledger)
+    assert_eq!(
+        s.client.upgrade_allowed_for(&s.target, &h, &s.admin, &2u32),
+        (true, 30)
+    );
+}
+
+#[test]
+fn d1_upgrade_allowed_for_uses_passed_admin_for_filtering() {
+    let s = setup();
+    let h = hash(&s.env, 0x1B);
+    attest_pass(&s, &s.a1, &h);
+    // The target's admin has changed to a1, so a1's earlier receipt must not
+    // count when the caller supplies the real current admin.
+    let mock = MockGuardedClient::new(&s.env, &s.target);
+    mock.set_admin(&s.a1);
+    assert_eq!(
+        s.client.upgrade_allowed_for(&s.target, &h, &s.a1, &1u32),
+        (false, 0)
+    );
+}
+
 // ------------------------------------------------------------------ D2 receipts
 
 #[test]

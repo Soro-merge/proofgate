@@ -288,7 +288,8 @@ impl RegistryHardened {
         Self::upgrade_allowed_inner(&env, contract_id, wasm_hash, min_quorum, bound)
     }
 
-    /// v3 no-admin gate check used by `guarded-v2`.
+    /// v3 no-admin gate check; reads `admin()` from the guarded contract at check time.
+    /// Used by external callers when the guarded contract cannot pass its admin.
     pub fn upgrade_allowed_bound(
         env: Env,
         contract_id: Address,
@@ -297,6 +298,20 @@ impl RegistryHardened {
     ) -> (bool, u32) {
         let bound = Self::pull_bound_admin(&env, &contract_id);
         Self::upgrade_allowed_inner(&env, contract_id, wasm_hash, min_quorum, bound)
+    }
+
+    /// v3 gate check that accepts the admin as a parameter, avoiding re-entry
+    /// when called during `guarded-v2.upgrade()`. The guarded contract passes
+    /// its stored admin to this function, which is used instead of pulling it
+    /// via a cross-contract call that would hit Soroban's re-entry guard.
+    pub fn upgrade_allowed_for(
+        env: Env,
+        contract_id: Address,
+        wasm_hash: BytesN<32>,
+        admin_id: Address,
+        min_quorum: u32,
+    ) -> (bool, u32) {
+        Self::upgrade_allowed_inner(&env, contract_id, wasm_hash, min_quorum, admin_id)
     }
 
     // ----------------------------------------------------------- D2 receipt ops
