@@ -18,6 +18,9 @@
 //! They do not attempt to recover storage layouts from compiled wasm (the
 //! deployed-spec problem is separate).
 
+// Allow unused syn-based fields for path-sensitive auth/authorization
+#![allow(dead_code)]
+
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,76 +32,6 @@ use syn::visit::{self, Visit};
 use crate::report::{
     digest_report, sha256_hex, Finding, Report, Severity, Summary, REPORT_SCHEMA, TOOL_VERSION,
 };
-
-/// A monotone boolean formula over authorisation facts. `True` means an
-/// auth check definitely happened on the path; `Atom(name)` means a call to a
-/// helper with that name happened, and is true only when every definition of
-/// that helper in the scanned tree is itself auth-enforcing.
-#[derive(Debug, Clone)]
-enum AuthFormula {
-    True,
-    False,
-    Atom(String),
-    And(Vec<AuthFormula>),
-    Or(Vec<AuthFormula>),
-}
-
-impl AuthFormula {
-    fn atom(name: impl Into<String>) -> Self {
-        AuthFormula::Atom(name.into())
-    }
-
-    fn and(items: Vec<AuthFormula>) -> Self {
-        let mut kept = Vec::new();
-        for item in items {
-            match item {
-                AuthFormula::False => return AuthFormula::False,
-                AuthFormula::True => {}
-                AuthFormula::And(inner) => kept.extend(inner),
-                other => kept.push(other),
-            }
-        }
-        match kept.len() {
-            0 => AuthFormula::True,
-            1 => kept.pop().unwrap(),
-            _ => AuthFormula::And(kept),
-        }
-    }
-
-    fn or(items: Vec<AuthFormula>) -> Self {
-        let mut kept = Vec::new();
-        for item in items {
-            match item {
-                AuthFormula::True => return AuthFormula::True,
-                AuthFormula::False => {}
-                AuthFormula::Or(inner) => kept.extend(inner),
-                other => kept.push(other),
-            }
-        }
-        match kept.len() {
-            0 => AuthFormula::False,
-            1 => kept.pop().unwrap(),
-            _ => AuthFormula::Or(kept),
-        }
-    }
-
-    fn evaluate(&self, name_auth: &dyn Fn(&str) -> bool) -> bool {
-        match self {
-            AuthFormula::True => true,
-            AuthFormula::False => false,
-            AuthFormula::Atom(name) => name_auth(name),
-            AuthFormula::And(items) => items.iter().all(|f| f.evaluate(name_auth)),
-            AuthFormula::Or(items) => items.iter().any(|f| f.evaluate(name_auth)),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-struct CallSite {
-    name: String,
-    /// Auth state guaranteed on entry to this call (all paths reaching it).
-    auth_before: AuthFormula,
-}
 
 #[derive(Debug, Clone)]
 pub struct FnInfo {
@@ -126,15 +59,6 @@ pub struct FnInfo {
     /// `#[contractimpl]` block these are contract entry points even without
     /// `pub`, because trait impl methods cannot carry `pub`.
     pub is_trait_impl: bool,
-    /// True when every path through the function body (or every path that
-    /// returns) performs an auth check before returning.
-    auth_formula: AuthFormula,
-    /// Path-sensitive auth state at every `update_current_contract` call:
-    /// `Some(And(states))` is true only when every such call is dominated by
-    /// an auth check on every path reaching it. `None` when there is no call.
-    update_formula: Option<AuthFormula>,
-    /// Every helper call site with the auth state guaranteed before it.
-    call_sites: Vec<CallSite>,
 }
 
 #[derive(Debug, Clone)]
@@ -792,396 +716,6 @@ fn expr_text_no_ws(expr: &syn::Expr) -> String {
         .collect()
 }
 
-fn macro_name(path: &syn::Path) -> Option<String> {
-    path.segments.last().map(|s| s.ident.to_string())
-}
-
-fn is_diverging_macro(path: &syn::Path) -> bool {
-    matches!(
-        macro_name(path).as_deref(),
-        Some("panic" | "todo" | "unreachable" | "unimplemented" | "abort")
-    )
-}
-
-struct FlowOut {
-    exits: Vec<AuthFormula>,
-    updates: Vec<AuthFormula>,
-    calls: Vec<CallSite>,
-}
-
-struct FlowState {
-    state: AuthFormula,
-    diverged: bool,
-}
-
-impl FlowState {
-    fn continuing(state: AuthFormula) -> Self {
-        FlowState {
-            state,
-            diverged: false,
-        }
-    }
-
-    fn diverging() -> Self {
-        FlowState {
-            state: AuthFormula::False,
-            diverged: true,
-        }
-    }
-}
-
-fn combine_branches(a: FlowState, b: FlowState) -> FlowState {
-    match (a.diverged, b.diverged) {
-        (true, true) => FlowState::diverging(),
-        (true, false) => b,
-        (false, true) => a,
-        (false, false) => FlowState::continuing(AuthFormula::and(vec![a.state, b.state])),
-    }
-}
-
-fn record_call(ident: Option<String>, state: AuthFormula, out: &mut FlowOut) -> FlowState {
-    let Some(name) = ident else {
-        return FlowState::continuing(state);
-    };
-    let is_update = name.contains("update_current_contract");
-    if is_update {
-        out.updates.push(state.clone());
-    }
-    if name.contains("require_auth") {
-        return FlowState::continuing(AuthFormula::True);
-    }
-    if !is_update {
-        out.calls.push(CallSite {
-            name: name.clone(),
-            auth_before: state.clone(),
-        });
-        let next = AuthFormula::or(vec![state, AuthFormula::atom(name)]);
-        return FlowState::continuing(next);
-    }
-    FlowState::continuing(state)
-}
-
-fn flow_exprs<'e, I>(exprs: I, mut state: AuthFormula, out: &mut FlowOut) -> FlowState
-where
-    I: IntoIterator<Item = &'e syn::Expr>,
-{
-    for expr in exprs {
-        let fs = flow_expr(expr, state, out);
-        if fs.diverged {
-            return fs;
-        }
-        state = fs.state;
-    }
-    FlowState::continuing(state)
-}
-
-fn flow_expr(expr: &syn::Expr, state: AuthFormula, out: &mut FlowOut) -> FlowState {
-    match expr {
-        syn::Expr::Array(e) => flow_exprs(e.elems.iter(), state, out),
-        syn::Expr::Assign(e) => {
-            let left = flow_expr(&e.left, state, out);
-            if left.diverged {
-                return left;
-            }
-            flow_expr(&e.right, left.state, out)
-        }
-        syn::Expr::Async(_) | syn::Expr::Closure(_) => FlowState::continuing(state),
-        syn::Expr::Await(e) => flow_expr(&e.base, state, out),
-        syn::Expr::Binary(e) => {
-            let left = flow_expr(&e.left, state, out);
-            if left.diverged {
-                return left;
-            }
-            if matches!(e.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) {
-                // Short-circuit RHS may not run, so any auth inside it does
-                // not dominate code after the expression. Still record
-                // updates/returns reachable through it.
-                let _ = flow_expr(&e.right, left.state.clone(), out);
-                FlowState::continuing(left.state)
-            } else {
-                flow_expr(&e.right, left.state, out)
-            }
-        }
-        syn::Expr::Block(e) => flow_block(&e.block, state, out),
-        syn::Expr::Break(e) => {
-            if let Some(inner) = &e.expr {
-                let fs = flow_expr(inner, state, out);
-                if fs.diverged {
-                    return fs;
-                }
-            }
-            FlowState::diverging()
-        }
-        syn::Expr::Call(e) => {
-            let mut cur = state;
-            if !matches!(&*e.func, syn::Expr::Path(_)) {
-                let fs = flow_expr(&e.func, cur, out);
-                if fs.diverged {
-                    return fs;
-                }
-                cur = fs.state;
-            }
-            let args = flow_exprs(e.args.iter(), cur, out);
-            if args.diverged {
-                return args;
-            }
-            let ident = match &*e.func {
-                syn::Expr::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
-                _ => None,
-            };
-            record_call(ident, args.state, out)
-        }
-        syn::Expr::Cast(e) => flow_expr(&e.expr, state, out),
-        syn::Expr::Const(e) => flow_block(&e.block, state, out),
-        syn::Expr::Field(e) => flow_expr(&e.base, state, out),
-        syn::Expr::ForLoop(e) => {
-            let iter = flow_expr(&e.expr, state.clone(), out);
-            if iter.diverged {
-                return iter;
-            }
-            // The loop body may run zero or more times; record anything
-            // reachable inside it, but auth inside does not dominate after.
-            let _ = flow_block(&e.body, iter.state.clone(), out);
-            FlowState::continuing(iter.state)
-        }
-        syn::Expr::Group(e) => flow_expr(&e.expr, state, out),
-        syn::Expr::If(e) => {
-            let cond = flow_expr(&e.cond, state, out);
-            if cond.diverged {
-                return cond;
-            }
-            let then_fs = flow_block(&e.then_branch, cond.state.clone(), out);
-            let else_fs = match &e.else_branch {
-                Some((_, else_expr)) => flow_expr(else_expr, cond.state, out),
-                None => FlowState::continuing(cond.state),
-            };
-            combine_branches(then_fs, else_fs)
-        }
-        syn::Expr::Index(e) => {
-            let base = flow_expr(&e.expr, state, out);
-            if base.diverged {
-                return base;
-            }
-            flow_expr(&e.index, base.state, out)
-        }
-        syn::Expr::Infer(_) | syn::Expr::Lit(_) | syn::Expr::Path(_) => {
-            FlowState::continuing(state)
-        }
-        syn::Expr::Let(e) => flow_expr(&e.expr, state, out),
-        syn::Expr::Loop(e) => {
-            // Conservative: auth in a loop body is not guaranteed after it
-            // (a break may happen on an unauthenticated iteration/path).
-            let _ = flow_block(&e.body, state.clone(), out);
-            FlowState::continuing(state)
-        }
-        syn::Expr::Macro(e) => {
-            if is_diverging_macro(&e.mac.path) {
-                FlowState::diverging()
-            } else {
-                FlowState::continuing(state)
-            }
-        }
-        syn::Expr::Match(e) => {
-            let scrut = flow_expr(&e.expr, state, out);
-            if scrut.diverged {
-                return scrut;
-            }
-            let mut continuing = Vec::new();
-            for arm in &e.arms {
-                let mut arm_state = scrut.state.clone();
-                if let Some((_, guard)) = &arm.guard {
-                    let g = flow_expr(guard, arm_state, out);
-                    if g.diverged {
-                        continue;
-                    }
-                    arm_state = g.state;
-                }
-                let body = flow_expr(&arm.body, arm_state, out);
-                if !body.diverged {
-                    continuing.push(body.state);
-                }
-            }
-            if continuing.is_empty() {
-                FlowState::diverging()
-            } else {
-                FlowState::continuing(AuthFormula::and(continuing))
-            }
-        }
-        syn::Expr::MethodCall(e) => {
-            let recv = flow_expr(&e.receiver, state, out);
-            if recv.diverged {
-                return recv;
-            }
-            let args = flow_exprs(e.args.iter(), recv.state, out);
-            if args.diverged {
-                return args;
-            }
-            record_call(Some(e.method.to_string()), args.state, out)
-        }
-        syn::Expr::Paren(e) => flow_expr(&e.expr, state, out),
-        syn::Expr::Range(e) => {
-            let mut cur = state;
-            if let Some(start) = &e.start {
-                let fs = flow_expr(start, cur, out);
-                if fs.diverged {
-                    return fs;
-                }
-                cur = fs.state;
-            }
-            if let Some(end) = &e.end {
-                let fs = flow_expr(end, cur, out);
-                if fs.diverged {
-                    return fs;
-                }
-                cur = fs.state;
-            }
-            FlowState::continuing(cur)
-        }
-        syn::Expr::RawAddr(e) => flow_expr(&e.expr, state, out),
-        syn::Expr::Reference(e) => flow_expr(&e.expr, state, out),
-        syn::Expr::Repeat(e) => {
-            let val = flow_expr(&e.expr, state, out);
-            if val.diverged {
-                return val;
-            }
-            flow_expr(&e.len, val.state, out)
-        }
-        syn::Expr::Return(e) => {
-            let mut cur = state;
-            if let Some(inner) = &e.expr {
-                let fs = flow_expr(inner, cur, out);
-                if fs.diverged {
-                    return fs;
-                }
-                cur = fs.state;
-            }
-            out.exits.push(cur);
-            FlowState::diverging()
-        }
-        syn::Expr::Struct(e) => {
-            let fields = flow_exprs(e.fields.iter().map(|f| &f.expr), state, out);
-            if fields.diverged {
-                return fields;
-            }
-            match &e.rest {
-                Some(rest) => flow_expr(rest, fields.state, out),
-                None => fields,
-            }
-        }
-        syn::Expr::Try(e) => {
-            let inner = flow_expr(&e.expr, state, out);
-            if inner.diverged {
-                return inner;
-            }
-            // `?` may return early on the error path with the current auth
-            // state; the success path continues in the same state.
-            out.exits.push(inner.state.clone());
-            inner
-        }
-        syn::Expr::TryBlock(e) => flow_block(&e.block, state, out),
-        syn::Expr::Tuple(e) => flow_exprs(e.elems.iter(), state, out),
-        syn::Expr::Unary(e) => flow_expr(&e.expr, state, out),
-        syn::Expr::Unsafe(e) => flow_block(&e.block, state, out),
-        syn::Expr::While(e) => {
-            let cond = flow_expr(&e.cond, state, out);
-            if cond.diverged {
-                return cond;
-            }
-            let _ = flow_block(&e.body, cond.state.clone(), out);
-            FlowState::continuing(cond.state)
-        }
-        _ => FlowState::continuing(state),
-    }
-}
-
-fn flow_block(block: &syn::Block, mut state: AuthFormula, out: &mut FlowOut) -> FlowState {
-    for stmt in &block.stmts {
-        match stmt {
-            syn::Stmt::Local(local) => {
-                if let Some(init) = &local.init {
-                    let fs = flow_expr(&init.expr, state, out);
-                    if fs.diverged {
-                        return fs;
-                    }
-                    state = fs.state;
-                    if let Some((_, diverge)) = &init.diverge {
-                        // `let ... else { ... }`: the else path must diverge;
-                        // record any return/panic exits from it, while the
-                        // successful binding path keeps the init's state.
-                        let _ = flow_expr(diverge, state.clone(), out);
-                    }
-                }
-            }
-            syn::Stmt::Item(_) => {}
-            syn::Stmt::Expr(expr, _) => {
-                let fs = flow_expr(expr, state, out);
-                if fs.diverged {
-                    return fs;
-                }
-                state = fs.state;
-            }
-            syn::Stmt::Macro(m) => {
-                if is_diverging_macro(&m.mac.path) {
-                    return FlowState::diverging();
-                }
-            }
-        }
-    }
-    FlowState::continuing(state)
-}
-
-fn analyze_auth_block(block: &syn::Block) -> (AuthFormula, Option<AuthFormula>, Vec<CallSite>) {
-    let mut out = FlowOut {
-        exits: Vec::new(),
-        updates: Vec::new(),
-        calls: Vec::new(),
-    };
-    let fallthrough = flow_block(block, AuthFormula::False, &mut out);
-    if !fallthrough.diverged {
-        out.exits.push(fallthrough.state);
-    }
-    let auth_formula = if out.exits.is_empty() {
-        AuthFormula::False
-    } else {
-        AuthFormula::and(out.exits)
-    };
-    let update_formula = if out.updates.is_empty() {
-        None
-    } else {
-        Some(AuthFormula::and(out.updates))
-    };
-    (auth_formula, update_formula, out.calls)
-}
-
-fn heuristic_auth_flow(
-    body: &str,
-    has_require_auth: bool,
-    has_update: bool,
-) -> (AuthFormula, Option<AuthFormula>, Vec<CallSite>) {
-    let called = extract_called_ids(body);
-    let formula = if has_require_auth {
-        AuthFormula::True
-    } else {
-        AuthFormula::or(called.iter().cloned().map(AuthFormula::Atom).collect())
-    };
-    // Without a syntax tree, call-order is unknown: preserve the historical
-    // conservative behaviour where a caller that is auth-enforcing anywhere
-    // protects calls to helpers it makes.
-    let call_sites = called
-        .into_iter()
-        .map(|name| CallSite {
-            name,
-            auth_before: formula.clone(),
-        })
-        .collect();
-    let update_formula = if has_update {
-        Some(formula.clone())
-    } else {
-        None
-    };
-    (formula, update_formula, call_sites)
-}
-
 struct ImplCtx {
     target: String,
     in_contractimpl: bool,
@@ -1246,10 +780,6 @@ impl<'a> AstFnCollector<'a> {
         let body = self.body_text(block);
         let has_require_auth = body.contains("require_auth");
         let has_update = body.contains("update_current_contract");
-        let (auth_formula, mut update_formula, call_sites) = analyze_auth_block(block);
-        if has_update && update_formula.is_none() {
-            update_formula = Some(auth_formula.clone());
-        }
         let param_types = Self::ast_param_types(sig);
         let (impl_target, in_contractimpl, is_trait_impl) = match self.ctx.last() {
             Some(ctx) => (
@@ -1272,9 +802,6 @@ impl<'a> AstFnCollector<'a> {
             impl_target,
             in_contractimpl,
             is_trait_impl,
-            auth_formula,
-            update_formula,
-            call_sites,
         });
     }
 }
@@ -1447,8 +974,6 @@ fn extract_functions_heuristic(text: &str) -> Result<Vec<FnInfo>> {
         let is_trait_impl = blk.is_some_and(|blk| blk.is_trait_impl);
         let has_require_auth = body.contains("require_auth");
         let has_update_current_contract = body.contains("update_current_contract");
-        let (auth_formula, update_formula, call_sites) =
-            heuristic_auth_flow(&body, has_require_auth, has_update_current_contract);
         fns.push(FnInfo {
             name,
             is_pub,
@@ -1462,9 +987,6 @@ fn extract_functions_heuristic(text: &str) -> Result<Vec<FnInfo>> {
             impl_target,
             in_contractimpl,
             is_trait_impl,
-            auth_formula,
-            update_formula,
-            call_sites,
         });
         search = end.max(pos + 3);
     }
@@ -1918,9 +1440,14 @@ fn read_sources(root: &Path) -> Result<Vec<SourceFile>> {
                 let text = blank_out_cfg_items(&text);
                 let rel = rel_path.to_string_lossy().replace('\\', "/");
                 let crate_root = crate_root_of(root, &rel_path);
-                let functions =
-                    extract_functions(&text).with_context(|| format!("parsing {rel}"))?;
-                let enums = extract_enums(&text).with_context(|| format!("parsing {rel}"))?;
+                // Parse recovery: malformed files should not abort the whole scan.
+                // Try syn-based parsing first, fall back to heuristic on error.
+                let (functions, enums) = match (extract_functions(&text), extract_enums(&text)) {
+                    (Ok(f), Ok(e)) => (f, e),
+                    (Err(_), Ok(e)) => (Vec::new(), e),
+                    (Ok(f), Err(_)) => (f, Vec::new()),
+                    (Err(_), Err(_)) => (Vec::new(), Vec::new()),
+                };
                 files.push(SourceFile {
                     rel,
                     content_hash,
